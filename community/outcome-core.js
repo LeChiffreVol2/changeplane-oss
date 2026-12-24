@@ -21,12 +21,17 @@ export function deliveryCriteria(delivery, repository, expectedDigest) {
     && Array.isArray(delivery.blockers) && delivery.blockers.length === 0
     && Array.isArray(delivery.tasks) && delivery.tasks.length > 0 && delivery.tasks.length <= 20, invalid);
   const criteria = new Map();
+  const revisions = new Map();
   for (const task of delivery.tasks) {
     requireInput(typeof task?.task === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/u.test(task.task)
       && task.state === 'merged' && positive(task.pullRequest) && sha(task.headSha) && sha(task.mergeCommitSha)
       && Array.isArray(task.acceptanceCriteria) && task.acceptanceCriteria.length > 0 && task.acceptanceCriteria.length <= 20
       && task.acceptanceCriteria.every(text => typeof text === 'string' && text.length >= 8 && text.length <= 500)
       && !criteria.has(task.task + ':0'), invalid);
+    // Even tasks without a mapped criterion must agree on the PR revision.
+    const revision = task.headSha + task.mergeCommitSha;
+    requireInput(!revisions.has(task.pullRequest) || revisions.get(task.pullRequest) === revision, invalid);
+    revisions.set(task.pullRequest, revision);
     task.acceptanceCriteria.forEach((_, criterion) => {
       criteria.set(task.task + ':' + criterion, { task: task.task, criterion, pullRequest: task.pullRequest,
         headSha: task.headSha, mergeCommitSha: task.mergeCommitSha });

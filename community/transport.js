@@ -3,6 +3,15 @@ export { CollectionError };
 import { setTimeout as delay } from 'node:timers/promises';
 
 const messages = Object.freeze({
+  CONTRACT_PIN_INVALID: ['VERIFY_CONTRACT_PIN', 'The contract fingerprint differs. Confirm the canonical JSON fingerprint from the independent reviewer. A file checksum includes formatting and cannot replace it.'],
+  RETURN_FOLDER_INVALID: ['CHECK_PRIVATE_FOLDER', 'No record was saved. Use the physical absolute path of an existing owner-only folder outside Git.'],
+  RETURN_STORE_EMPTY: ['CHECK_FIRST_RETURN', 'No previous returns found. Confirm this is the right folder. For a first review use --ask-return --format text in a terminal.'],
+  RETURN_ALREADY_RECORDED: ['READ_RETURN_RECEIPT', 'This revision was already returned. Use --last-return for the receipt. Compare again on a new revision.'],
+  RETURN_CONFLICT: ['RECONCILE_RETURN', 'Different positions were already saved for this revision. Nothing changed. Use --last-return and reconcile the request with the reviewer.'],
+  RETURN_POSITIONS_INVALID: ['CHECK_RETURN_POSITIONS', 'Nothing was saved. Enter the bracketed positions once each in increasing order within the displayed range, for example 1,3.'],
+  RETURN_BUILD_REUSED: ['CHECK_BUILD_ID', 'A build ID was reused. No comparison was issued. Verify the new build and obtain fresh, independently pinned evidence.'],
+  RETURN_TERMINAL_REQUIRED: ['USE_LOCAL_TERMINAL', 'No prompt opened. Use --return-store with --ask-return --format text in a local terminal without pipes or redirection.'],
+  RETURN_STORE_INVALID: ['CHECK_RETURN_STORE', 'No decision was issued. Check the private return directory and the latest reviewed revision. After an interrupted save, repeat the same confirmed return before continuing.'],
   SOURCE_SCHEMA: ['REVIEW_EXPORT', 'No conclusion was issued. Check the local schema version, types and period boundaries.'],
   SOURCE_MAPPING: ['REVIEW_MAPPING', 'A column or mapping is inconsistent. No result was issued. Review the indicated field and export the affected rows again.'],
   SOURCE_CONFLICT: ['CHECK_SOURCE_ID', 'Conflicting records were rejected. Reconcile the source identifiers before exporting again.'],
@@ -12,7 +21,7 @@ const messages = Object.freeze({
   FACTORY_BINDING_INVALID: ['RECHECK_FACTORY_BINDING', 'The issue, assignment or evidence does not match the operator pins. Processing stopped. Have the repository owner refresh the trusted snapshot.'],
   FACTORY_PROOF_INVALID: ['RECHECK_FACTORY_PRODUCER', 'A receipt is invalid or bound to another subject. No conclusion was issued. Ask the evidence owner to verify its signer and subject.'],
   FACTORY_HELD: ['INSPECT_FACTORY_STATE', 'This task cannot be notified safely. No new notification was sent. Review the local factory report and original client.'],
-  RUNTIME_CI_INVALID: ['CHECK_CACHED_CI', 'Saved CI evidence does not match this local diff or the trusted policy is unavailable. Check the base, head, plan and checks before retrying.'],
+  RUNTIME_CI_INVALID: ['CHECK_CACHED_CI', 'Saved CI is stale, inconsistent or missing trusted policy. Refresh the independently pinned context for every PR and required check within five minutes.'],
   REPLAY_INVALID: ['CHECK_REPLAY_INPUT', 'The offline replay is invalid. Use up to 20 distinct local PR cases and only the documented additional review rules.'],
   RUNTIME_SIGNATURE_INVALID: ['VERIFY_INVENTORY_PRODUCER', 'The signed inventory does not match the pinned producer, release or rules. No decision was made. Check the independent trust file and the signed deployment record.'],
   RUNTIME_SIGNATURE_EXPIRED: ['REFRESH_SIGNED_WINDOW', 'The inventory is stale or has an impossible timestamp. Collect a fresh signed observation from the deployment producer.'],

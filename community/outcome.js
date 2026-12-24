@@ -95,12 +95,6 @@ export function prepareOutcome(delivery, plan, before, repository, baselineWindo
   const binding = { repositoryId: delivery.repositoryId, issue: delivery.issue, deliveryDigest: delivery.digest,
     rulesDigest: createHash('sha256').update(canonical(plan)).digest('hex'), service, environment, baseline, candidate: delivery.baseSha };
   if (effects) {
-    const heads = new Map();
-    for (const task of delivery.tasks) {
-      const revision = task.headSha + task.mergeCommitSha;
-      requireInput(!heads.has(task.pullRequest) || heads.get(task.pullRequest) === revision, 'OUTCOME_DELIVERY_INVALID');
-      heads.set(task.pullRequest, revision);
-    }
     const pinned = structuredClone(plan);
     Object.assign(binding, { issueRevision: delivery.issueRevision, planDigest: delivery.planDigest, policySha: delivery.policySha });
     return prepareEffects(pinned, binding, before, baselineWindow, (items, dropped) => {

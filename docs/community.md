@@ -1,6 +1,6 @@
 # Open Source quickstart
 
-ChangePlane gives your coding agent the current PR revision, evidence findings and a next action. Run it locally without a ChangePlane account, model or GitHub Actions. It does not publish Guard checks. Start with your agent, or use the local commands below.
+Run `node bin/changeplane.js import-evidence --example --format text` for seven synthetic checks. Reviewers and coding agents can inspect the current PR revision, findings and next action. Run it locally without a ChangePlane account, model or GitHub Actions. It does not publish Guard checks. Start with your agent, or use the local commands below.
 
 Choose **Individual** for read-only PR/CI assessment. If you run several agents yourself, enable optional parallel coordination; **Teams** starts with coordination selected. Both use the same repository engine and support personal and organization repositories with appropriate permissions. The usage choice does not identify the repository owner or grant access.
 

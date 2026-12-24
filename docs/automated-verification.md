@@ -137,3 +137,44 @@ Keep the same group, state and three safety flags as in version 1. Replace the o
 | observedThroughMs, recurrences | Record the end of continuous follow-up or null and an array of `{atMs, deliveryDigest}` for confirmed returns of the defect on that delivery. Use an empty array until any occur. |
 
 The reader sums person-time including fractional minutes. The 7- and 30-day rates count delivered issues with at least one recurrence through the respective deadline, inclusive. Each denominator includes only issues observed through that deadline. An unfinished window remains unknown. [Tests](../community/factory-pilot.test.js) illustrate boundary cases. The operator must verify record completeness, chronology and the relationship between a later bug and its original delivery.
+### Time reviews and track rework and escaped defects
+
+For a new prospective study, use schema 3. Keep one private file per measurement snapshot outside the checkout. Give the file owner-only permissions (0600), one hard link, and a regular local path on a system with POSIX file permissions. Independently review the enrolled cases, history and continuous observation coverage. Retain a SHA-256 of the exact reviewed file bytes separately. A pin detects a changed file. It cannot establish the truth or authorship of operator observations.
+
+Each version 3 snapshot contains `schemaVersion`, `evidence`, `coverageComplete`, `asOfMs`, `enrollment` and `rows`. Use the version 2 evidence choices. Use Unix milliseconds everywhere. Register each unique `{caseKey,group,startedAtMs}` in enrollment before the outcome, one row per started issue across both groups. The report requires a matching entry even for cancelled and open cases. Check the actual enrollment against the original roster before asserting coverageComplete. Retain earlier snapshots separately. Keep control and assisted scopes comparable.
+
+A minimal synthetic open case for practicing one interval follows. The repeated hex strings are placeholders for synthetic use only.
+
+```json
+{
+  "schemaVersion": 3, "evidence": "synthetic", "coverageComplete": false,
+  "asOfMs": 1735689600000,
+  "enrollment": [{"caseKey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","group":"baseline","startedAtMs":1735689600000}],
+  "rows": [{
+    "caseKey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state":"open","endedAtMs":null,"deliveryDigest":null,"pilot":null,
+    "rounds":[{"revision":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","fromMs":1735689600000,"returnedAtMs":null}],
+    "intervals":[],"observedThroughMs":null,"defects":[],
+    "wrongRevision":false,"authorityViolation":false,"knownMiss":false
+  }]
+}
+```
+
+```sh
+node bin/changeplane.js factory --pilot-time "$FILE" --pin "$PIN" "$CASE_KEY" 1 required
+node bin/changeplane.js factory --pilot-report "$FILE" --pin "$PIN" --format text
+```
+
+The timer is opt-in and terminal-only. Check the revision, press Enter to start one active interval and Enter again to stop. Stop before switching tasks. It prints the case key and a revision-bound interval to stdout. It never writes a file or changes the case. Append the interval to that case only, update asOfMs and review a new pin. An interruption, timestamp jump over one second, session longer than eight hours or changed file invalidates the sample. Reconcile missing time before marking coverage complete. Treat concurrent sessions for one person as an error.
+
+- **Time** uses active person-minutes divided by all starts. Include the four version 2 categories and add the current round's revision to every interval. Include setup once under rules. Simultaneous reviewers count separately. Use stable local person numbers across all issues. The median and nearest-rank p95 are over individual issue totals. Minutes per delivery include the cost of unfinished work.
+- **Rework** counts each explicit human return for changes once. Start the first round at enrollment, use a 40-character lowercase commit SHA and record returnedAtMs only for an actual return. Include required review time for every return and final delivery. Start the next round later on a fresh revision. Count review minutes on later rounds separately. Waiting and coding time are excluded. Multiple clicks do not create another round. For assisted issues attach the version 2 pilot with its review's defaultSha as revision. Bind it to the last round and its exact deliveryDigest. Missing advice withholds comparison.
+- **Escapes** include new defects and recurrences attributed by an independent operator to the exact delivered revision. Set endedAtMs to delivery time, observedThroughMs to the last continuous observation, and use one event per distinct defect with `{defectKey,deliveryDigest,revision,kind,atMs}`. Use a unique lowercase 64-hex digest for defectKey. Use new or recurrence for kind. Count defects after delivery through day 7 or 30 inclusive. A recurrence is a subset of escapes. Count distinct affected issues separately from event totals. Only fully observed deliveries enter each denominator. An unfinished window stays null even if symptoms appeared early. Inspect observedDefects separately. A later discovery does not establish a known miss at review. Keep the separate safety flags.
+- **Interpretation** keeps all version 2 safety requirements. A complete operator comparison enters HOLD when the assisted group has a lower delivery rate, more rework or worse observed escape measures. Synthetic records always withhold savings. Inspect sample sizes, cohort selection, missing observations and changes in case mix before interpreting any descriptive comparison. No result authorizes accepting or merging work.
+
+Omit `--format text` to see each issue's personMs, reworkMs, returns, day7 and day30. Keep these results private. No telemetry or model calls are involved.
+### Check outcomes after a second return
+
+The v3 report keeps `reworkMinutes` for every review after the first return. It also reports `afterTwoReturns` per group, with a separate comparison at the top level. Enroll a case in this subset on its second return, including open and cancelled cases. Count only active person-time on the third revision or later. A case still waiting for a third revision has no such interval yet and contributes to starts. Compare `activeReviews` and closures before interpreting the mean. Each issue exposes `afterSecondMs`. Follow [the local return workflow](source-evidence.md) to see exactly which criteria need attention on each revision.
+
+Inspect further returns, delivery rates and cumulative 7/30-day escapes within the subset as well as overall. Worse observed defect rates, incidents per observed delivery or recurrence rates within the subset can withhold savings even when the aggregate looks unchanged. Missing repeat-group controls or follow-up prevent comparison. A descriptive REVIEW does not establish statistical non-inferiority. The subset is selected after work starts, so a change in which issues reach it can bias a comparison. Keep the full enrolled cohort visible and require independent follow-up and human acceptance.

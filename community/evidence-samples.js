@@ -1,6 +1,7 @@
 // Synthetic source systems. The ledger is captured from the producer
 // boundaries before any extraction faults, page loss or reordering.
 import { deliveryHash, fingerprint } from './evidence.js';
+import { returnReview } from './return-review.js';
 
 export const sourceColumns = {
   intents:{seq:'position',lane:'account',id:'orderId',at:'createdMs'},
@@ -8,12 +9,13 @@ export const sourceColumns = {
   observations:{seq:'ordinal',lane:'partition',id:'eventKey',at:'observedMs',kind:'recordType',link:'foreignKey',value:'objectRef'},
 };
 const types={A:['cardinality','duration'],P:['cardinality'],C:Array(4).fill('cardinality'),D:['identity'],T:['cardinality']};
-export async function sourceExample(type='P',variant='duplicate',seed=1,targetId='primary') {
+export async function sourceExample(type='P',variant='duplicate',seed=1,targetId='primary',round=0) {
   const hash=label=>fingerprint([seed,label]);
-  const revision=(await hash('head')).slice(0,40);
+  const suffix=round?'-round-'+round:'';
+  const revision=(await hash('head'+suffix)).slice(0,40);
   const tasks=await Promise.all(Array.from({length:type==='C'?2:1},async (_,i)=>({
-    task:'work-'+i,state:'merged',pullRequest:31+i,owner:i?'Release owner':'Service owner',
-    headSha:(await hash('head'+i)).slice(0,40),mergeCommitSha:(await hash('merge'+i)).slice(0,40),
+    task:'work-'+i,state:'merged',pullRequest:31+i+round*2,owner:i?'Release owner':'Service owner',
+    headSha:(await hash('head'+i+suffix)).slice(0,40),mergeCommitSha:(await hash('merge'+i+suffix)).slice(0,40),
     acceptanceCriteria:types[type].slice(2*i,2*i+2).map(k=>k==='duration'?'Finish within one second.':
       k==='identity'?'Preserve each delivery identity.':'Store exactly one result.'),
   })));
@@ -24,9 +26,9 @@ export async function sourceExample(type='P',variant='duplicate',seed=1,targetId
   const checks=types[type].map((kind,i)=>({operation:'operation'+(type==='C'?i:0),task:tasks[Math.floor(i/2)].task,
     criterion:i%2,kind,limit:kind==='identity'?null:kind==='duration'?1000:1}));
   const periods=await Promise.all([0,1].map(async index=>{
-    const startMs=1690000000000+index*100000+seed*100;
-    return {revision:index?revision:(await hash('old')).slice(0,40),build:'build'+index,artifact:await hash('artifact'+index),
-      generation:1+index,startMs,endMs:startMs+100000};
+    const startMs=1690000000000+index*(100000+round*200000)+seed*100;
+    return {revision:index?revision:(await hash('old')).slice(0,40),build:'build'+index+(index?suffix:''),artifact:await hash('artifact'+index+(index?suffix:'')),
+      generation:1+index*(1+round),startMs,endMs:startMs+100000};
   }));
   const contract={version:1,trust:'local',unit:'ms',delivery,service:'orders',environment:'test',targetId,periods,
     mapping:structuredClone(sourceColumns),checks,lanes:{east:['team1','account1','web','store'],west:['team2','account1','web','store']}};
@@ -60,7 +62,7 @@ export async function sourceExample(type='P',variant='duplicate',seed=1,targetId
           }
           const observe=(kind,delay,value=null)=>add(snapshot,{time:t+delay,lane,id:id+'-'+kind+'-'+(value??'event'),kind,link:id,value});
           for(const value of receipts.keys()) observe('result',1500,value);
-          if(type==='A') { observe('callback',1520); observe('terminal',bad?3020:2000); }
+          if(type==='A') { observe('callback',1520); observe('terminal',bad || (index && focus && variant==='lateCallback')?3020:2000); }
           observe('end',3600);
         }
         const encode=(rows,map)=>rows.map((r,i)=>Object.fromEntries(Object.entries(map).map(([key,value])=>
@@ -80,4 +82,22 @@ export async function sourceExample(type='P',variant='duplicate',seed=1,targetId
   if(variant==='late') pages.at(-1).closed=false;
   if(variant==='schema') contract.mapping.attempts.trace='newTrace';
   return {contract,pages,ledger};
+}
+
+// The requests belong only to this synthetic story. Never derive operator
+// intent from a finding or publish a receipt for an example.
+export async function repeatExample(evaluate) {
+  let history=null;
+  const steps=[];
+  for(const [i,[variant,positions]] of [
+    ['duplicate',[1]],['partial',[2,3,4]],['duplicate',null],
+  ].entries()) {
+    const raw=await sourceExample('C',variant,1,'primary',i);
+    const time=raw.contract.periods[1].endMs+100;
+    const report=await evaluate(raw,time);
+    const review=await returnReview(raw.contract,report,history,positions,time);
+    steps.push({revision:report.revision,decision:report.decision,coverage:report.coverage,positions});
+    if(!positions) return {steps,report,review};
+    history=review;
+  }
 }
