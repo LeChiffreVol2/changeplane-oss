@@ -1,0 +1,59 @@
+name: ChangePlane team observation
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, closed, review_requested, review_request_removed]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_run:
+    # Set this reviewed list to the names of the repository's behavioral workflows.
+    # The review signal is an untrusted wake-up hint. Never read its artifacts.
+    workflows: [CI, ChangePlane review signal]
+    types: [completed]
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: read
+  actions: read
+  checks: read
+concurrency:
+  group: changeplane-team-observation
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    # Ignore ordinary issues and fork review relays; team writes are same-repo only.
+    if: >-
+      (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.name != 'ChangePlane review signal' ||
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Only pinned trusted runtime is checked out, never contributor code.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: LeChiffreVol2/changeplane
+          ref: 0a3fd7034473e0a978d1edd0cb271ba789c3ab35
+          path: _changeplane
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: 22.18.0
+      - name: Refresh team task observations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGEPLANE_TEAM_WRITE: 'true'
+          CHANGEPLANE_TEAM_REPOSITORY: ${{ github.repository }}
+        run: |
+          node _changeplane/community/cli.js team observe "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/changeplane-team.json"
+          node --input-type=module -e '
+            import { readFileSync, appendFileSync } from "node:fs";
+            const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/changeplane-team.json", "utf8"));
+            const unavailable = report.observations.filter(item => item.state === "unavailable");
+            const deferred = report.observations.filter(item => item.state === "deferred");
+            const codes = [...new Set(unavailable.map(item => item.code))];
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Observer: ${report.observerStatus}. Task results: ${report.observations.length}; deferred: ${deferred.length}; unavailable: ${unavailable.length}. Codes: ${codes.join(", ") || report.code || "none"}. Partial or deferred observations await the next sweep and grant no assurance for deferred tasks.\n`);
+            console.log(JSON.stringify({ observerStatus: report.observerStatus, codes, code: report.code }));
+            if (report.observerStatus === "unavailable") process.exitCode = 1;
+          '

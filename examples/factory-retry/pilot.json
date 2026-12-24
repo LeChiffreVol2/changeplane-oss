@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "evidence": "synthetic",
+  "coverageComplete": false,
+  "rows": [
+    {
+      "id": 1,
+      "group": "baseline",
+      "state": "delivered",
+      "touches": 5,
+      "required": 15,
+      "followUp": 12,
+      "exceptions": 0,
+      "rules": 0,
+      "day7": false,
+      "day30": null,
+      "wrongRevision": false,
+      "authorityViolation": false,
+      "knownMiss": false
+    },
+    {
+      "id": 2,
+      "group": "assisted",
+      "state": "open",
+      "touches": 2,
+      "required": 15,
+      "followUp": 0,
+      "exceptions": 4,
+      "rules": 8,
+      "day7": null,
+      "day30": null,
+      "wrongRevision": false,
+      "authorityViolation": false,
+      "knownMiss": false
+    }
+  ]
+}

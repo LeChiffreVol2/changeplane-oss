@@ -2,11 +2,47 @@
 
 **Keep GitHub. Let agents ship.**
 
-Check whether a pull request did what the issue asked. Two retries can look identical in CI while only one saves a duplicate order. [Compare the saved outcomes](https://changeplane-oss.vercel.app/) or run the same kind of check on your machine.
+Check what an AI coding agent’s pull request actually did. A checkout should save one order. CI passed and the service replied once. Did a retry save a second order?
 
-[Download the source archive](https://changeplane-oss.vercel.app/editions/55c1789bc121b58520af8ddcc76bae6a73a3336b/changeplane-community-0.4.1.tar.gz) · [SHA-256](https://changeplane-oss.vercel.app/editions/55c1789bc121b58520af8ddcc76bae6a73a3336b/SHA256SUMS) · [Installation guide](https://changeplane-oss.vercel.app/downloads/)
+**[Compare both runs in your browser](https://changeplane-oss.vercel.app/)** · [Documentation](docs/README.md) · [Apache-2.0](LICENSE)
 
-Use Node.js 22.18+ and an empty folder. The examples run offline without npm installation, a model key, GitHub Actions or an account. Apache-2.0 allows personal and commercial use, including private repositories.
+## Try it in one minute
+
+Use Git and Node.js 22.18+ or 24. Clone into a new folder. After cloning, the example runs offline with Node built-ins. No npm install, account, model key or Actions run is needed.
+
+```sh
+git clone --depth 1 https://github.com/LeChiffreVol2/changeplane-oss.git
+cd changeplane-oss
+node examples/verify-retry.mjs
+```
+
+The example runs the PR evaluator and checks three synthetic destination snapshots. It focuses on one request with four attempts and one reply. The same PR evidence returns `EVIDENCE_SATISFIED` every time.
+
+| Orders saved | Outcome | Who acts next |
+| --- | --- | --- |
+| 2 | `INVESTIGATE` | The service owner reconciles the duplicate. |
+| 1 | `NO_SIGNAL_OBSERVED` | The reviewer checks whether the sample covers the intended behavior. |
+| Unknown | `INCOMPLETE` | The service owner supplies the missing destination records and reruns the check. |
+
+The example exits successfully when it finishes showing all three cases. For machine-readable output, add `--json`. The [example source](examples/verify-retry.mjs) reads synthetic records. To check your own data, follow the [local evidence guide](docs/source-evidence.md) with a reviewed contract, redacted records and independent totals.
+
+## Check a saved PR
+
+```sh
+node bin/changeplane.js runtime
+node bin/changeplane.js evaluate examples/community/satisfied.json
+node bin/changeplane.js evaluate examples/community/failed.json
+```
+
+The first assessment exits 0 with `EVIDENCE_SATISFIED`. The second exits 1 with `REVIEW_REQUIRED` by design. These results describe the supplied checks on one commit. A new commit needs fresh evidence. People accept delivery and GitHub controls merging.
+
+## Start with your agent
+
+Keep the verified checkout outside the project you are evaluating. Give your agent the absolute path to the [consumer skill](skills/changeplane/SKILL.md) and this folder. Try this prompt first.
+
+> Run the synthetic retry example offline. Explain what the CI job checked, what the destination recorded and which evidence is missing. Do not change files, contact GitHub or request credentials.
+
+See [CLI and read-only MCP setup](docs/community.md) to inspect your own PR with authorized read access. Start locally to avoid spending runner minutes. Local checks are free for personal and commercial use, including private repositories.
 
 ## Use the GitHub Action
 
@@ -37,7 +73,7 @@ Already have an assessment workflow? Replace the assessment step's `uses` value 
 }
 ```
 
-Keep only `contents: read`, `pull-requests: read`, `checks: read` and `actions: read`. Use the calling repository's built-in token. No checkout, personal token, model key or private upstream access is needed. If your organization restricts public Actions, request approval for the [pinned source](https://github.com/LeChiffreVol2/changeplane-oss/tree/80f3f998214738729d4265b20264aa590bbda1fc/community) or use the offline examples below. Runner time and GitHub reads belong to the caller. Use local evaluation to avoid workflow runs.
+Keep only `contents: read`, `pull-requests: read`, `checks: read` and `actions: read`. Use the calling repository's built-in token. No checkout, personal token, model key or private upstream access is needed. If your organization restricts public Actions, request approval for the [pinned source](https://github.com/LeChiffreVol2/changeplane-oss/tree/80f3f998214738729d4265b20264aa590bbda1fc/community) or use the offline examples above. Runner time and GitHub reads belong to the caller. Use local evaluation to avoid workflow runs.
 
 Read `steps.assessment.outputs.decision` and the step summary. The JSON `assessment` can contain private paths. Treat it as untrusted data and keep it out of logs. The result is advisory. Keep required CI and human review in place. The Action cannot publish Guard, repair code, accept delivery or merge.
 
@@ -50,55 +86,17 @@ Read `steps.assessment.outputs.decision` and the step summary. The JSON `assessm
 
 ### Generate configuration with the CLI
 
-For `init`, download the [setup kit](https://raw.githubusercontent.com/LeChiffreVol2/changeplane-oss/ed519950b1526de30f307990dda6aa0a8d973fcf/kits/0a3fd7034473e0a978d1edd0cb271ba789c3ab35/changeplane-community-0.4.1.tar.gz) and [its own checksum](https://raw.githubusercontent.com/LeChiffreVol2/changeplane-oss/ed519950b1526de30f307990dda6aa0a8d973fcf/kits/0a3fd7034473e0a978d1edd0cb271ba789c3ab35/SHA256SUMS) into a new empty folder. Verify the archive before extraction. The kit SHA-256 is `a56756258dba48a83f969eee9d148839bbb4d5b5e51c085f0d96aa98227fe123`. Stop on any mismatch.
+Run these commands from your verified checkout. Replace `OWNER/REPO` with a repository you are authorized to read. Discovery uses GitHub reads.
 
 ```sh
-shasum -a 256 -c SHA256SUMS
-tar -xzf changeplane-community-0.4.1.tar.gz
-cd changeplane-community-0.4.1
 node bin/changeplane.js runtime
 node bin/changeplane.js init OWNER/REPO --dry-run --format text
 ```
 
-Confirm the kit source revision is `0a3fd7034473e0a978d1edd0cb271ba789c3ab35`. Use authorized read access to your own repository for discovery. Select the job with the owner and follow `docs/community.md`. The CLI leaves conflicting workflows untouched. Older downloads keep their original Action references, so migrate existing configurations using the step above. The optional Team observer has separate access requirements. Leave coordination off for this setup.
+Verify the runtime source revision `0a3fd7034473e0a978d1edd0cb271ba789c3ab35`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
 
-## Verify the download
+## Reproducibility
 
-The following instructions use the offline edition linked at the top. Keep the two downloads in separate folders. They share a filename and have different checksums.
-
-Download the archive and checksum file to the same new directory. Check the archive hash in that directory and compare it with the value below before extracting.
-
-```sh
-shasum -a 256 changeplane-community-0.4.1.tar.gz
-```
-
-| Release detail | Verified value |
-| --- | --- |
-| Archive SHA-256 | `17f34b74e6abede86d943649a40aaa72bea80d23928a444edffad57102c9a661` |
-| Runtime 0.4.1 | `72a2a188be27e5b8f23cff130ac152d407a0a855` |
-| Documentation revision | `55c1789bc121b58520af8ddcc76bae6a73a3336b` |
-
-Stop if the hash differs. Extract the verified archive and confirm that `sourceRevision` matches the runtime above. The documentation revision appears in `SOURCE.json`.
-
-```sh
-tar -xzf changeplane-community-0.4.1.tar.gz
-cd changeplane-community-0.4.1
-node bin/changeplane.js runtime
-```
-
-## Try two saved pull requests
-
-```sh
-node bin/changeplane.js evaluate examples/community/satisfied.json
-node bin/changeplane.js evaluate examples/community/failed.json
-```
-
-The first returns `EVIDENCE_SATISFIED` and exits 0. The second deliberately returns `REVIEW_REQUIRED` and exits 1. Inspect the missing evidence before accepting a change. A person accepts delivery and GitHub controls merging.
-
-## Work with your agent
-
-Give your agent the absolute path to the verified folder. Start with `skills/changeplane/SKILL.md` and the local CLI. For read-only MCP setup, see `docs/community.md`. Open `docs/README.md` for the full guide index. Try `node examples/factory-retry/evidence-run.mjs` to inspect a synthetic retry.
-
-The [Action metadata](community/action.yml) and [license](LICENSE) are public. The full CLI source is in each verified archive. Local evaluation works independently. Keep credentials, private reports and vulnerability details out of public issues.
-
-The [original distribution](https://github.com/LeChiffreVol2/changeplane-oss/pull/1) remains available for reproducibility. The offline edition preserves the original runtime and workflow bytes.
+- [Runtime inventory](SOURCE.json) · [Offline editions and checksums](docs/offline-editions.md) · [License notices](THIRD_PARTY_NOTICES.md)
+- Run the package tests from the checkout with `node --test community/*.test.js tests/*.test.js` on a POSIX shell. Tests use local fixtures and may need local sockets.
+- Keep credentials, private reports and vulnerability details out of public issues. Hosted enrollment is paused.
