@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "0.1",
+  "name": "example",
+  "repositories": [
+    {
+      "owner": "sample",
+      "name": "orders"
+    }
+  ],
+  "workerDefaults": {
+    "model": "auto"
+  },
+  "blueprint": {
+    "worker": "foreman",
+    "start": {
+      "to": "read"
+    },
+    "stages": {
+      "read": {
+        "worker": "foreman",
+        "inputs": "Scoped facts",
+        "prompt": "Review materials",
+        "outputs": "One change",
+        "gates": {
+          "review": {
+            "prompt": "Ask owner",
+            "outputs": "Owner evidence"
+          }
+        },
+        "to": "write"
+      },
+      "write": {
+        "worker": "foreman",
+        "inputs": "Approved change",
+        "outputs": "Evidence package",
+        "prompt": "Compile evidence",
+        "to": "end"
+      }
+    }
+  }
+}

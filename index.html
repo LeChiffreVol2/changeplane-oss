@@ -5,148 +5,201 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#073c40">
-  <meta name="description" content="Verify pull request outcomes offline. Compare a duplicate order with a safe retry, then check saved evidence with the open source ChangePlane CLI or read-only MCP.">
+  <meta name="theme-color" content="#083e41">
+  <meta name="description" content="Check what an AI coding agent’s pull request actually did. Compare two retries with identical CI results, then run the open source verifier locally with Node.js.">
   <link rel="canonical" href="https://changeplane-oss.vercel.app/">
-  <title>ChangePlane Open Source · Check what a pull request changed</title>
+  <meta property="og:url" content="https://changeplane-oss.vercel.app/">
+  <meta property="og:title" content="ChangePlane Open Source · Keep GitHub. Let agents ship.">
+  <meta property="og:type" content="website">
+  <meta property="og:description" content="One checkout. Four attempts. One reply. See what CI missed, then verify the saved orders on your machine.">
+  <title>ChangePlane Open Source · Verify pull requests from AI coding agents</title>
   <style>
-    * { box-sizing:border-box; }
-    body { margin:0; background:#f8f7f2; color:#172a28; font:1rem/1.55 system-ui,sans-serif; }
-    header { background:radial-gradient(ellipse at 10% 0%,#115357,transparent 72%),#05363a; color:#fffef8; }
-    .wrap { width:min(100% - 7vw,70rem); margin:auto; }
-    .brand,.tag,summary,.get,.line,footer { display:flex; align-items:center; }
-    .brand { padding:1.25rem 0; gap:.65rem; font-size:1.35rem; font-weight:650; letter-spacing:-.04em; border-bottom:1px solid #ffffff30; }
-    .brand a { display:inline-flex; align-items:center; gap:.4rem; margin-left:auto; font-size:.94rem; font-weight:520; letter-spacing:0; text-decoration:none; min-height:44px; }
-    .brand a:hover { text-decoration:underline; }
-    .logo { display:grid; place-items:center; color:#a1efce; border:1px solid #ffffff50; background:#ffffff10; width:2rem; height:2rem; }
-    .tag,.eyebrow,.label { font:600 .74rem/1.4 ui-monospace,monospace; letter-spacing:.075em; text-transform:uppercase; }
-    .tag { color:#b5dfcf; margin-left:.6rem; padding-left:1.1rem; border-left:1px solid #b5dfcf66; }
-    .lead { display:grid; grid-template-columns:1.12fr 1fr; gap:5%; align-items:center; padding:clamp(3rem,6vw,5.5rem) 0; }
-    h1 span { color:#b9efd7; }
-    .trail { display:grid; grid-template-columns:auto 1fr auto 1fr auto; gap:.65rem; align-items:center; margin:1.55rem 0; font-size:.87rem; font-weight:560; }
-    .trail i { height:1px; background:#8db2a9; margin-bottom:1.65rem; position:relative; }
-    .trail i::after { position:absolute; right:0; top:-3px; height:6px; width:6px; content:""; border-top:1px solid #568c7f; border-right:1px solid #568c7f; transform:rotate(45deg); }
-    .trail span { display:grid; justify-items:center; gap:.45rem; }
-    .trail svg { width:2.85rem; height:2.85rem; color:#12564d; border:1px solid #bed6ca; border-radius:50%; padding:.68rem; background:#e1efe6; }
-    .trail svg,.get svg { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .get svg { width:1.25rem; }
-    .sample details:not([open]) summary { margin-bottom:0; }
-    .sample details p { font-size:.93rem; margin-bottom:0; }
-    .line b { font-variant-numeric:tabular-nums; }
-    h1,h2,h3,p { margin:0; }
-    h1 { font-size:clamp(3rem,5vw,4.55rem); font-weight:650; letter-spacing:-.042em; line-height:1.07; }
-    h2 { font-size:clamp(1.45rem,2.4vw,2rem); line-height:1.16; letter-spacing:-.034em; }
-    h3 { font-size:1.25rem; letter-spacing:-.028em; }
-    p { margin:.85rem 0; }
-    .intro { max-width:29rem; color:#d3e5df; font-size:1.12rem; margin:1.45rem 0 1.9rem; }
-    a { color:inherit; text-underline-offset:.26rem; }
-    :focus-visible { outline:3px solid #cf8c2c; outline-offset:4px; }
-    .get,summary { width:fit-content; color:#07383c; background:#f9f8f3; gap:1.25rem; padding:.86rem 1.1rem; border-radius:.32rem; font-weight:620; text-decoration:none; transition:background .15s; }
-    .get:hover { background:#bfead7; }
-    small { display:block; margin-top:.85rem; color:#badbd4; font-size:.86rem; }
-    .sample { background:#f9f8f3; color:#182e2a; padding:clamp(1.5rem,2.65vw,2.25rem); border-radius:.4rem; }
-    .eyebrow,.label { color:#196957; margin-bottom:1.05rem; }
-    .sample p,main p,footer { color:#475c57; }
-    .line { display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:.85rem; border-top:1px solid #cdd7d0; padding:.85rem 0; font-size:.92rem; }
-    .line strong { text-align:right; color:#11624b; }
-    .line .warn { color:#923b21; }
-    summary { background:#152c29; color:white; width:100%; justify-content:space-between; cursor:pointer; margin-top:1.35rem; margin-bottom:1rem; }
-    summary::-webkit-details-marker { display:none; }
-    summary::after { content:'+'; }
-    details[open] summary::after { content:'−'; }
-    summary:hover { background:#205c50; }
-    main.wrap { padding:3.5rem 0 1.5rem; }
-    article { display:grid; grid-template-columns:30% minmax(0,1fr); gap:6%; border-top:1px solid #cdd7d0; padding:1.8rem 0; }
-    article p:first-child { margin-top:0; }
-    main h2 { margin-bottom:2rem; }
-    pre,code { overflow-wrap:anywhere; font: .89rem/1.6 ui-monospace,monospace; }
-    pre { white-space:pre-wrap; padding:1rem; background:#e6eeea; border-left:3px solid #176755; }
-    footer { padding:1.5rem 0; justify-content:space-between; border-top:1px solid #cdd7d0; font-size:.88rem; gap:1rem; flex-wrap:wrap; }
-    @media(max-width:480px) {
-      .tag { display:none; }
-      .lead small { font-size:.81rem; }
-      .brand a { font-size:.84rem; }
-      .trail { gap:.28rem; font-size:.76rem; }
-      .trail svg { width:2.2rem; height:2.2rem; padding:.45rem; }
-      summary { gap:.4rem; padding:.9rem; font-size:.9rem; }
+    * { box-sizing:border-box }
+    :root { --ink:#102f2e; --paper:#fbfaf5; --mint:#b5f0d3; --edge:#d7dfd8; --mono:ui-monospace,"SFMono-Regular",Consolas,monospace }
+    body { margin:0; background:#f6f5ef; color:var(--ink); font:1rem/1.55 system-ui,sans-serif }
+    h1,h2,h3,p,pre { margin:0 }
+    a { color:inherit; text-underline-offset:4px; text-decoration-thickness:1px }
+    a:hover { text-decoration-thickness:2px }
+    :focus-visible { outline:3px solid #ed9b46; outline-offset:5px }
+    .frame { background:radial-gradient(ellipse at 6% 0%,#12595a,transparent 75%),#06383d; color:var(--paper) }
+    .wrap { width:min(91vw,70rem); margin:auto }
+    .mast,.identity,.nav,.line,summary,.tag,footer,.result-head { display:flex; align-items:center }
+    .mast,.line,summary,footer,.result-head { justify-content:space-between; gap:1rem }
+    .mast { padding:1.15rem 0; border-bottom:1px solid #ffffff36 }
+    .identity { gap:.65rem; font-size:1.35rem; font-weight:670; letter-spacing:-.045em }
+    .identity svg { width:2rem; height:2rem; color:var(--mint); background:#ffffff10; border:1px solid #ffffff52 }
+    .label,.tag { font:650 .73rem/1.45 var(--mono); text-transform:uppercase; letter-spacing:.086em }
+    .tag { color:#b7e9d9; margin-left:.5rem; padding-left:1rem; border-left:1px solid #ffffff5c }
+    .nav { gap:1.6rem; font-size:.94rem; font-weight:540 }
+    .nav a,footer a { display:inline-flex; gap:.45rem; align-items:center; min-height:44px }
+    .nav a { text-decoration:none }
+    .nav a:hover { text-decoration:underline }
+    .hero,.start { display:grid; grid-template-columns:1.12fr 1fr; gap:5%; align-items:start }
+    .hero { padding:clamp(3rem,5.5vw,5.75rem) 0 }
+    .copy { padding-top:1.1rem }
+    h1 { font-weight:670; font-size:clamp(2.9rem,5.15vw,4.58rem); line-height:1.035; letter-spacing:-.054em }
+    h1 span { display:block; color:var(--mint) }
+    .intro { font-size:clamp(1.05rem,1.44vw,1.22rem); max-width:26rem; line-height:1.55; margin:1.45rem 0 1.65rem; color:#ebf3ec; letter-spacing:-.016em; text-wrap:pretty }
+    .jump { display:inline-flex; align-items:center; gap:.7rem; min-height:44px; color:var(--mint); font-weight:600 }
+    .jump svg,summary svg { width:1.25rem; height:1.25rem }
+    .paper { color:var(--ink); background:var(--paper); border-radius:8px; padding:clamp(1.45rem,2.6vw,2.25rem); box-shadow:0 10px 35px #00252826 }
+    .label { color:#116657 }
+    .pass { display:inline-flex; gap:.35rem; align-items:center; font:600 .81rem/1.35 system-ui,sans-serif; color:#106047 }
+    .pass svg { width:1rem; height:1rem }
+    h2 { font-size:clamp(1.8rem,2.56vw,2.35rem); line-height:1.13; letter-spacing:-.04em; font-weight:665; margin:.92rem 0 .7rem }
+    .paper>p,.explain { color:#455d56; text-wrap:pretty }
+    .trace { display:grid; grid-template-columns:auto 1fr auto 1fr auto; align-items:center; gap:clamp(.6rem,1vw,1rem); margin:1.45rem 0 1.65rem }
+    .node { display:grid; justify-items:center; gap:.5rem; font-size:.91rem; font-weight:580; letter-spacing:-.015em }
+    .node svg { border:1px solid #bfdbcd; color:#146e61; width:2.75rem; height:2.75rem; padding:.64rem; background:#e2f0e7; border-radius:50% }
+    .wire { position:relative; height:1px; background:#83a99f; margin-bottom:1.85rem }
+    .wire::after { content:""; border:solid #628c80; border-width:1px 1px 0 0; position:absolute; top:-3px; right:0; transform:rotate(45deg); width:6px; height:6px }
+    summary { cursor:pointer; padding:.9rem 1.15rem; min-height:52px; background:#103734; color:#fff; font-weight:600; letter-spacing:-.012em; list-style:none; border-radius:5px; transition:background .15s }
+    summary::-webkit-details-marker { display:none }
+    summary:hover { background:#146256 }
+    details[open] summary svg { transform:rotate(180deg) }
+    .results { margin-top:1.2rem }
+    .result { border-bottom:1px solid var(--edge); padding:.86rem 0 }
+    .result:first-child { padding-top:0 }
+    .result-head { gap:.3rem .7rem; flex-wrap:wrap }
+    .result strong { font-size:1.05rem; letter-spacing:-.025em }
+    .result code { color:#8e3d20; font:650 .75rem/1.4 var(--mono) }
+    .result:nth-child(2) code { color:#10604b }
+    .result:last-child code { color:#585666 }
+    .result p,.limit { color:#465f59; font-size:.91rem; margin-top:.3rem }
+    .limit { margin-top:1rem }
+    .start { grid-template-columns:.78fr 1.22fr; padding:clamp(2.5rem,5vw,4.6rem) 0; align-items:center }
+    .start>div { min-width:0 }
+    .terminal { background:#113333; padding:1.3rem 1.5rem; color:#f7fbf6; border-radius:7px }
+    .terminal .label { color:var(--mint); display:block; padding-bottom:.9rem; margin-bottom:.95rem; border-bottom:1px solid #ffffff30 }
+    pre { white-space:pre-wrap; overflow-wrap:anywhere; font:normal clamp(.8rem,1vw,.92rem)/1.95 var(--mono); user-select:all; -webkit-user-select:all }
+    pre code { font:inherit }
+    .source { margin-top:.95rem; font-size:.92rem; color:#265c51 }
+    footer { flex-wrap:wrap; padding:1.3rem 0 1.8rem; border-top:1px solid #cdd7d1; font-size:.88rem; color:#415d57 }
+    footer nav { display:flex; gap:1.4rem; flex-wrap:wrap }
+    @media (max-width:950px) {
+      .hero { grid-template-columns:1fr 1.06fr; gap:4% }
+      .start { grid-template-columns:1fr; gap:1.5rem }
+      .copy { padding:0 }
+      h1 { font-size:5.25vw }
     }
-    @media(max-width:850px) {
-      .wrap { width:min(100% - 2.5rem,36rem); }
-      .lead,article { grid-template-columns:100%; gap:1.35rem; }
-      .lead { padding:2.2rem 0; gap:2rem; }
-      h1 { font-size:clamp(2.22rem,9vw,4rem); }
-      .intro { font-size:1rem; margin:1rem 0 1.45rem; }
-      .brand { font-size:1.07rem; padding:.7rem 0; }
-      .tag { font-size:.66rem; }
-      .sample { padding:1.25rem; }
-      .line { font-size:.82rem; gap:.4rem; }
+    @media (max-width:760px) {
+      .wrap { width:min(90vw,33rem) }
+      .mast { padding:.7rem 0 }
+      .nav a:first-child,.tag { display:none }
+      .identity { font-size:1.18rem; gap:.5rem }
+      .identity svg { width:1.75rem; height:1.75rem }
+      .hero { grid-template-columns:1fr; gap:1.5rem; padding:2rem 0 2.4rem }
+      h1 { font-size:clamp(2.15rem,10.7vw,3.6rem) }
+      .intro { margin:1rem 0 .4rem; font-size:1.02rem }
+      .paper,.terminal { padding:1.25rem }
+      .trace { margin:1.15rem 0 1.3rem; gap:.55rem }
+      .node { font-size:.83rem }
+      .paper>p { font-size:.95rem }
+      .line { gap:.4rem }
+      .label { font-size:.68rem }
+      footer { gap:.4rem }
+      footer nav { gap:1rem }
     }
+    @media (max-width:760px) and (max-height:715px) {
+      .hero { padding-top:1rem; gap:1rem }
+      .intro { margin:.65rem 0 0 }
+      .trace { margin:1rem 0 }
+      .mast { padding:.4rem 0 }
+    }
+    @media (max-width:360px) {
+      .paper,.terminal { padding:1rem }
+      .node { font-size:.76rem }
+      .trace { gap:.32rem }
+      summary { padding:.8rem }
+    }
+    @media (prefers-reduced-motion:reduce) { summary { transition:none } }
   </style>
 </head>
 <body>
-  <header><div class="wrap">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">✓</span>ChangePlane <span class="tag">Open Source</span>
-      <a href="https://github.com/LeChiffreVol2/changeplane-oss">GitHub <span aria-hidden="true">↗</span></a>
-    </div>
-    <div class="lead">
-      <div>
-        <h1>Keep GitHub. <br><span>Let agents ship.</span></h1>
-        <p class="intro">Check whether a pull request did what the issue asked. Use the open source CLI or your agent to verify it locally.</p>
-        <a class="get" href="/editions/55c1789bc121b58520af8ddcc76bae6a73a3336b/changeplane-community-0.4.1.tar.gz" download>Download .tar.gz <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
-        <small>v0.4.1 · Node.js 22.18+ · No account or API key</small>
+  <div class="frame">
+    <header class="wrap mast">
+      <div class="identity">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m9 17 5 5 9-13" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        ChangePlane <span class="tag">Open Source</span>
       </div>
-      <section class="sample">
-        <div class="eyebrow">Retry check &nbsp; / &nbsp; Synthetic example</div>
-        <h2>One order or two?</h2>
-        <div class="trail">
-          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h4"/></svg>1 request</span>
-          <i aria-hidden="true"></i>
-          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M4 9a8.5 8.5 0 0 1 16 1M20 15a8.5 8.5 0 0 1-16-1"/></svg>4 attempts</span>
-          <i aria-hidden="true"></i>
-          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H9l-5 4zM8 11l3 3 5-6"/></svg>1 reply</span>
+      <nav class="nav" aria-label="Main">
+        <a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/docs/README.md">Docs</a>
+        <a href="https://github.com/LeChiffreVol2/changeplane-oss">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main class="wrap hero">
+      <div class="copy">
+        <h1>Keep GitHub. <span>Let agents ship.</span></h1>
+        <p class="intro">Check what your coding agent’s pull request actually did. Compare the CI result with the orders saved after a retry.</p>
+        <a class="jump" href="#start">Run locally <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
+      </div>
+      <section class="paper" aria-labelledby="retry">
+        <div class="line">
+          <span class="label">Synthetic retry</span>
+          <span class="pass"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><path d="m6 10 3 3 5-6"/></svg>CI passed</span>
         </div>
-        <p>One checkout should save one order. Both runs got one reply. Only the saved orders reveal the duplicate.</p>
+        <h2 id="retry">One order or two?</h2>
+        <p>One checkout should save one order. Both runs got a reply. What did the store save?</p>
+        <div class="trace">
+          <div class="node">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h10l4 4v16H5zM14 2v6h5M9 12h6m-6 4h6"/></svg>
+            1 request
+          </div>
+          <span class="wire" aria-hidden="true"></span>
+          <div class="node">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M20 4v6h-6m-10 10v-6h6M4.5 9a8 8 0 0 1 15.1-1M20 15a8 8 0 0 1-15.3 1"/></svg>
+            4 attempts
+          </div>
+          <span class="wire" aria-hidden="true"></span>
+          <div class="node">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v14H9l-6 5zM7 10l3 3 6-6"/></svg>
+            1 reply
+          </div>
+        </div>
         <details>
-          <summary>Compare both runs</summary>
-          <div class="line">Sample A <b>2 orders</b> <strong class="warn">Duplicate</strong></div>
-          <div class="line">Sample B <b>1 order</b> <strong>As expected</strong></div>
-          <p>Investigate sample A. You decide whether to accept the change. GitHub controls merging.</p>
+          <summary>Compare both runs <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
+          <div class="results">
+            <div class="result">
+              <div class="result-head"><strong>2 orders saved</strong><code>INVESTIGATE</code></div>
+              <p>The service owner checks for duplicate orders before acceptance.</p>
+            </div>
+            <div class="result">
+              <div class="result-head"><strong>1 order saved</strong><code>NO_SIGNAL_OBSERVED</code></div>
+              <p>The reviewer checks whether the sample covers the intended behavior.</p>
+            </div>
+            <div class="result">
+              <div class="result-head"><strong>Records missing</strong><code>INCOMPLETE</code></div>
+              <p>The service owner supplies the missing records and checks again.</p>
+            </div>
+          </div>
+          <p class="limit">All three snapshots share the same CI result. A reply alone cannot verify delivery. <a href="#start">Reproduce locally</a></p>
         </details>
       </section>
+    </main>
+  </div>
+  <section class="wrap start" id="start" tabindex="-1" aria-labelledby="local">
+    <div>
+      <span class="label">Open source &nbsp; / &nbsp; Apache-2.0</span>
+      <h2 id="local">Run the same check.</h2>
+      <p class="explain">Use Git and Node.js 22.18+ or 24. After cloning, the example runs offline without installing packages, signing in or starting GitHub Actions.</p>
     </div>
-  </div></header>
-  <main class="wrap">
-    <div class="label">Offline quickstart</div>
-    <h2>Run your first check offline.</h2>
-    <article><h3>01 &nbsp; Verify the download</h3><div>
-      <p>Save the archive in an empty folder. In a terminal, open that folder and calculate the file’s SHA-256.</p>
-      <pre><code>shasum -a 256 changeplane-community-0.4.1.tar.gz</code></pre>
-      <p><a href="https://github.com/LeChiffreVol2/changeplane-oss#verify-the-download">Public release record</a> · <a href="/editions/55c1789bc121b58520af8ddcc76bae6a73a3336b/SHA256SUMS" download>Checksums</a></p>
-      <p>Compare the archive hash with the record on GitHub. Stop if you can’t confirm a match.</p>
-      <code>17f34b74e6abede86d943649a40aaa72bea80d23928a444edffad57102c9a661</code>
-    </div></article>
-    <article><h3>02 &nbsp; Check the revision</h3><div>
-      <p>Unpack the source and check the runtime. No npm install is required.</p>
-      <pre><code>tar -xzf changeplane-community-0.4.1.tar.gz
-cd changeplane-community-0.4.1
-node bin/changeplane.js runtime</code></pre>
-      <p>Match <code>sourceRevision</code> to this source commit.</p>
-      <code>72a2a188be27e5b8f23cff130ac152d407a0a855</code>
-    </div></article>
-    <article><h3>03 &nbsp; Try two saved PRs</h3><div>
-      <p>These two fixtures show how the CLI handles a successful check and a failed check.</p>
-      <pre><code>node bin/changeplane.js evaluate examples/community/satisfied.json
-node bin/changeplane.js evaluate examples/community/failed.json</code></pre>
-      <p>Expect <code>EVIDENCE_SATISFIED</code> followed by <code>REVIEW_REQUIRED</code>. The second command intentionally exits with code 1.</p>
-      <p>To inspect retry outcomes locally, run the bundled synthetic evidence exercise.</p>
-      <pre><code>node examples/factory-retry/evidence-run.mjs</code></pre>
-    </div></article>
-    <article><h3>04 &nbsp; Use your agent</h3><div>
-      <p>Point your agent at the verified folder and <code>skills/changeplane/SKILL.md</code>. Start read-only. See <code>docs/community.md</code> for CLI and MCP setup.</p>
-      <p>Use the bundled guides for setup and troubleshooting. Your local checks need no GitHub Actions. Keep credentials and private reports out of chat.</p>
-    </div></article>
-    <footer><b>ChangePlane Open Source</b><span>Apache-2.0 · Free for personal and commercial use</span><span>Business · Hosted signup is paused</span></footer>
-  </main>
+    <div>
+      <div class="terminal">
+        <span class="label">Terminal</span>
+        <pre><code>git clone --depth 1 https://github.com/LeChiffreVol2/changeplane-oss.git
+cd changeplane-oss
+node examples/verify-retry.mjs</code></pre>
+      </div>
+      <p class="source"><a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/examples/verify-retry.mjs">Inspect the example</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#check-a-saved-pr">Check a saved PR</a></p>
+    </div>
+  </section>
+  <footer class="wrap">
+    <span>People accept delivery. GitHub controls merging.</span>
+    <nav aria-label="Resources">
+      <a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/docs/community.md">CLI &amp; MCP</a>
+      <a href="https://github.com/LeChiffreVol2/changeplane-oss#use-the-github-action">GitHub Action</a>
+      <a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/LICENSE">License</a>
+    </nav>
+  </footer>
 </body>
 </html>
