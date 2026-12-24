@@ -3,21 +3,9 @@ import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { assess, COMMUNITY_VERSION } from './core.js';
-import { inspectPullRequest, waitForPullRequest } from './github.js';
-import { inspectPipeline, REVIEW_BYTES } from './pipeline.js';
-import { followPipeline } from './session.js';
-import { configuredReviewRunner } from './review-runner.js';
-import { inspectMergeRequest } from './gitlab.js';
-import { assessObservation } from './observation.js';
 import { unavailable } from './transport.js';
-import { githubReader } from './github.js';
 import { formatReport } from './output.js';
-import { inspectSetup, planSetup, setupFailure, SetupError, writeSetupPlan, setupRuntime } from './setup.js';
-import { runTeamCli, teamFailure, issueVerificationText } from './team-cli.js';
-import { onboard } from './onboard.js';
 import { parsePullRequestUrl } from '../src/lib/pr-workspace.js';
-import { watchPullRequest, codexNotifier } from './watch.js';
-import { inspectRepository } from './repository-github.js';
 
 const help = `ChangePlane Open Source ${COMMUNITY_VERSION}
 Usage:
@@ -29,7 +17,7 @@ Usage:
   changeplane factory DIR [--notify TASK] [--format json|text]
   changeplane factory --review DIR [--github OWNER/REPO] [--format json|text]
   changeplane factory --self-test [--seed UINT32] [--format json|text]
-  changeplane factory --pilot-report FILE [--format json|text]
+  changeplane factory --pilot-report FILE [--pin SHA256] [--format json|text]
   changeplane monitor DIR [--follow SECONDS]
   changeplane incident DIR [--correction FIX_DIR]
   changeplane rollback-drill DIR --simulate [--health HEALTH_DIR]
@@ -37,6 +25,9 @@ Usage:
   changeplane outcome delivery.json checks.json before.json after.json [--format json|text]
   changeplane local-verify DIRECTORY MANIFEST_SHA256 [--mode rules|auto|apple] [--format json|text]
   changeplane import-evidence SOURCE [--pair SOURCE] [--export PRIVATE_PARENT] [--format json|text]
+  changeplane import-evidence --example [returns] [--format json|text]
+  changeplane import-evidence SOURCE --summary --pin CONTRACT_SHA256 [--context FILE FILE_SHA256 [--returns HISTORY SHA256 | --return-store PRIVATE_DIR] [--record-return POSITIONS | --ask-return | --last-return]] [--format json|text]
+  changeplane import-evidence SOURCE (--suggest-mapping | --review | --refresh NEXT --pin CONTRACT_SHA256) [--format json|text]
   changeplane offline-review spec|health|sales-drill|compare|draft|history FILE
   changeplane offline-review shadow SOURCE PRIVATE_DIRECTORY
   changeplane evaluate snapshot.json [--format json|text|compact]
@@ -96,7 +87,7 @@ or repository is installed. Templates use the committed runtime's exact SHA.
 Exit 0: plan prepared; 1: choose a CI job; 2: invalid/unavailable setup.
 `;
 
-function setupOptions(args) {
+function setupOptions(args, SetupError) {
   const [repository, ...rest] = args;
   const options = { repository };
   const names = { '--pr': 'number', '--check': 'check', '--workflow': 'workflow', '--max-active': 'maxActive', '--output': 'output' };
@@ -129,15 +120,15 @@ try {
   if (!command || command === '--help' || command === '-h') process.stdout.write(help);
   else if (command === '--version' && args.length === 0) process.stdout.write(`${COMMUNITY_VERSION}\n`);
   else if (command === 'runtime' && args.length === 0) process.stdout.write(JSON.stringify({
-    version: COMMUNITY_VERSION, sourceRevision: setupRuntime().revision,
-    capabilities: ['import-evidence', 'local-verify', 'offline-review', 'repository', 'rollout', 'impact', 'git-impact', 'outcome', 'runtime-review', 'policy-replay', 'signed-inventory', 'monitor', 'incident', 'rollback-drill', 'factory',
+    version: COMMUNITY_VERSION, sourceRevision: (await import('./setup.js')).setupRuntime().revision,
+    capabilities: ['import-evidence', 'evidence-context', 'local-verify', 'offline-review', 'repository', 'rollout', 'impact', 'git-impact', 'outcome', 'runtime-review', 'policy-replay', 'signed-inventory', 'monitor', 'incident', 'rollback-drill', 'factory',
       'issue-lifecycle', 'verify-issue', 'inspect', 'native-feedback', 'doctor', 'init', 'onboard', 'watch-codex', 'pipeline', 'follow', 'human-review', 'isolated-review', 'mcp', 'team'],
     nextAction: 'Start with onboard OWNER/REPO PR_NUMBER --format text. It checks setup and returns current PR evidence or a specific setup step. Model review is optional and separately enabled.',
   }, null, 2) + '\n');
   else if (command === 'factory') {
     if (args.length === 1 && args[0] === '--help') {
       process.stdout.write('changeplane factory DIR [--notify TASK] [--format json|text]\nchangeplane factory --self-test [--seed UINT32] [--format json|text]\nInspect pinned local evidence or exercise synthetic Retry controls offline. Only --notify may contact an existing client. See docs/factory-local.md.\n');
-      process.stdout.write('changeplane factory --pilot-report FILE [--format json|text]\nCompare human workload and recurrences locally. See docs/automated-verification.md.\n');
+      process.stdout.write('changeplane factory --pilot-report FILE [--pin SHA256] [--format json|text]\nchangeplane factory --pilot-time FILE --pin SHA256 CASE_KEY PERSON CATEGORY\nCompare human workload, rework and escaped defects locally. See docs/automated-verification.md.\n');
       process.stdout.write('changeplane factory --review DIR [--github OWNER/REPO] [--format json|text]\nJoin a pinned team observation and independent local evidence. Only --github reads the repository.\n');
     } else if (args[0] === '--review') {
       const [, directory, flag, repository] = args;
@@ -151,10 +142,15 @@ try {
         cwd: process.env.CHANGEPLANE_IMPACT_CHECKOUT, defaultRef: process.env.CHANGEPLANE_IMPACT_DEFAULT_REF }, api);
       process.stdout.write(format === 'text' ? reviewText(result) : JSON.stringify(result, null, 2) + '\n');
       process.exitCode = result.decision === 'RECORDED' ? 0 : 1;
+    } else if (args[0] === '--pilot-time') {
+      if (format!=='json' || !args[1] || args[1].startsWith('-')) throw new Error('USAGE_INVALID');
+      const { pilotTimer } = await import('./factory-pilot.js');
+      process.stdout.write(JSON.stringify(await pilotTimer(args.slice(1)))+'\n');
     } else if (args[0] === '--pilot-report') {
-      if (args.length !== 2 || args[1].startsWith('-') || format === 'compact') throw new Error('USAGE_INVALID');
+      if (!(args.length===2 || args.length===4 && args[2]==='--pin') || args[1].startsWith('-') || format === 'compact')
+        throw new Error('USAGE_INVALID');
       const { readPilot, pilotText } = await import('./factory-pilot.js');
-      const result = readPilot(args[1]);
+      const result = readPilot(args[1],args[3]);
       process.stdout.write(format === 'text' ? pilotText(result) : JSON.stringify(result, null, 2) + '\n');
       process.exitCode = result.decision === 'REVIEW' ? 0 : 1;
     } else if (args[0] === '--self-test') {
@@ -172,7 +168,7 @@ try {
       const report = await inspectFactory({ directory, notifyTask, stateDirectory: process.env.CHANGEPLANE_STATE_DIR,
         trustFile: process.env.CHANGEPLANE_FACTORY_TRUST_FILE, runtimeTrustFile: process.env.CHANGEPLANE_RUNTIME_TRUST_FILE,
         cwd: process.env.CHANGEPLANE_IMPACT_CHECKOUT, defaultRef: process.env.CHANGEPLANE_IMPACT_DEFAULT_REF },
-      { notify: notifyTask ? codexNotifier(process.env.CHANGEPLANE_CODEX_BIN) : undefined });
+      { notify: notifyTask ? (await import('./watch.js')).codexNotifier(process.env.CHANGEPLANE_CODEX_BIN) : undefined });
       process.stdout.write(format === 'text' ? factoryText(report) : JSON.stringify(report, null, 2) + '\n');
       process.exitCode = report.decision === 'HELD' ? 1 : 0;
     }
@@ -189,7 +185,7 @@ try {
     if (result.decision==='INCOMPLETE'||[result.state,result.status,result.sale].includes('HOLD')) process.exitCode=2;
   }
   else if (command === 'import-evidence') {
-    if (args.length===1 && args[0]==='--help') process.stdout.write('changeplane import-evidence SOURCE [--pair SOURCE] [--export PRIVATE_PARENT] [--format json|text]\nSee docs/source-evidence.md for local exports and independent counts.\n');
+    if (args.length===1 && args[0]==='--help') process.stdout.write('changeplane import-evidence --example [returns] [--format json|text]\nchangeplane import-evidence SOURCE --summary --pin CONTRACT_SHA256 [--context FILE FILE_SHA256 [--returns HISTORY SHA256 | --return-store PRIVATE_DIR] [--record-return POSITIONS | --ask-return | --last-return]] [--format json|text]\nchangeplane import-evidence SOURCE [--pair SOURCE] [--export PRIVATE_PARENT] [--format json|text]\nchangeplane import-evidence SOURCE (--suggest-mapping | --review | --refresh NEXT --pin CONTRACT_SHA256) [--format json|text]\nTry two synthetic returns with --example returns --format text. No history is written.\nUse the reviewed canonical contract fingerprint and the separate raw CI file SHA-256 (at most five minutes old).\n--ask-return needs --return-store, --format text and a terminal. Use ascending bracket numbers, e.g. 1,3.\n--last-return reads the sealed receipt for this exact revision and export from --return-store.\nExit 1 for a receipt or finding, 2 for incomplete or unavailable evidence. See docs/source-evidence.md.\n');
     else await (await import('./evidence-cli.js')).runImport(args,format);
   }
   else if (command === 'local-verify') {
@@ -258,6 +254,8 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
     else {
       const [repository, flag, rawIssue] = args;
       if (![1, 3].includes(args.length) || args.length === 3 && (flag !== '--issue' || !/^[1-9][0-9]*$/u.test(rawIssue)) || format === 'compact') throw new Error('USAGE_INVALID');
+      const { githubReader } = await import('./github.js');
+      const { inspectRepository } = await import('./repository-github.js');
       const read = githubReader(process.env.GH_TOKEN || process.env.GITHUB_TOKEN);
       const report = await inspectRepository({ api: { repository, root: `/repos/${repository}`, get: read }, ...(rawIssue ? { issue: Number(rawIssue) } : {}) });
       process.stdout.write(formatReport(report, format));
@@ -286,6 +284,7 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
         else { const value = rest[++i]; if (!value || value.startsWith('--')) throw new Error('USAGE_INVALID');
           options[key] = key === 'seconds' && /^[1-9][0-9]*$/u.test(value) ? Number(value) : value; }
       }
+      const { watchPullRequest, codexNotifier } = await import('./watch.js');
       const controller = new AbortController(), cancel = () => controller.abort();
       process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
       try {
@@ -303,6 +302,8 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
   } else if (command === 'doctor') {
     if (args.length === 1 && args[0] === '--help') process.stdout.write('changeplane doctor OWNER/REPO [--format json|text]\nRead-only Node, template, access and trusted policy checks. CHECKS_PASSED is prerequisites only; inspect a current PR next. Exit 0: prerequisites checked; 1: setup required; 2: unavailable.\n');
     else {
+      const { inspectSetup, SetupError } = await import('./setup.js');
+      const { githubReader } = await import('./github.js');
       if (args.length !== 1 || format === 'compact') throw new SetupError('SETUP_INPUT_INVALID');
       const report = await inspectSetup({ repository: args[0], read: githubReader(process.env.GH_TOKEN || process.env.GITHUB_TOKEN) });
       process.stdout.write(formatReport(report, format));
@@ -311,14 +312,17 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
   } else if (command === 'init') {
     if (args.length === 1 && args[0] === '--help') process.stdout.write(setupHelp);
     else {
+      const { planSetup, SetupError, writeSetupPlan } = await import('./setup.js');
+      const { githubReader } = await import('./github.js');
       if (format === 'compact') throw new SetupError('SETUP_INPUT_INVALID');
-      const options = setupOptions(args);
+      const options = setupOptions(args, SetupError);
       const plan = await planSetup({ ...options, read: githubReader(process.env.GH_TOKEN || process.env.GITHUB_TOKEN) });
       if (options.output && plan.decision === 'REVIEW_REQUIRED') writeSetupPlan(plan, options.output);
       process.stdout.write(formatReport({ ...plan, staged: Boolean(options.output && plan.decision === 'REVIEW_REQUIRED') }, format));
       if (plan.decision === 'SELECTION_REQUIRED') process.exitCode = 1;
     }
   } else if (command === 'team') {
+    const { runTeamCli, issueVerificationText, teamFailure } = await import('./team-cli.js');
     if (index !== -1 && (args[0] !== 'verify' || format === 'compact')) throw new Error('USAGE_INVALID');
     try {
       const result = await runTeamCli(args);
@@ -335,9 +339,12 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
       let snapshot;
       try { snapshot = JSON.parse(readFileSync(args[0], 'utf8')); }
       catch { throw new Error('INPUT_INVALID'); }
-      report = { ...(snapshot.schemaVersion === 2 ? assessObservation(snapshot) : assess(snapshot)),
+      report = { ...(snapshot.schemaVersion === 2 ? (await import('./observation.js')).assessObservation(snapshot) : assess(snapshot)),
         observation: { source: 'provided-snapshot', authenticated: false } };
     } else if (['inspect', 'pipeline', 'follow', 'onboard'].includes(command)) {
+      const { inspectPipeline, REVIEW_BYTES } = await import('./pipeline.js');
+      const { inspectPullRequest, waitForPullRequest } = await import('./github.js');
+      const { onboard } = await import('./onboard.js');
       let review, requestId, runReview = false, retryReview = false, includeFeedback = false;
       if (['onboard', 'inspect'].includes(command) && args.includes('--with-feedback')) {
         args.splice(args.indexOf('--with-feedback'), 1); includeFeedback = true;
@@ -394,8 +401,12 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
       if (includeFeedback) options.includeFeedback = true;
       if (['pipeline', 'follow'].includes(command)) Object.assign(options, { review, requestId });
       if (command === 'onboard') Object.assign(options, setupSelection);
-      const follow = options => followPipeline({ ...options, runReview, retryReview }, {
-        directory: process.env.CHANGEPLANE_STATE_DIR || join(homedir(), '.local', 'state', 'changeplane'), runReview: configuredReviewRunner() });
+      const follow = async options => {
+        const { followPipeline } = await import('./session.js');
+        const { configuredReviewRunner } = await import('./review-runner.js');
+        return followPipeline({ ...options, runReview, retryReview }, {
+          directory: process.env.CHANGEPLANE_STATE_DIR || join(homedir(), '.local', 'state', 'changeplane'), runReview: configuredReviewRunner() });
+      };
       const inspect = command === 'onboard' ? onboard : command === 'follow' ? follow : command === 'pipeline' ? inspectPipeline : inspectPullRequest;
       const wait = command === 'onboard' ? onboard : command === 'follow' ? follow : command === 'pipeline' ? inspectPipeline : waitForPullRequest;
       if (waitSeconds === undefined && command !== 'follow') report = await inspect(options);
@@ -407,7 +418,7 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
         finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
       }
     } else if (command === 'inspect-gitlab' && args.length === 2 && /^[1-9][0-9]*$/u.test(args[1])) {
-      report = await inspectMergeRequest({ project: args[0], number: Number(args[1]), token: process.env.GITLAB_TOKEN });
+      report = await (await import('./gitlab.js')).inspectMergeRequest({ project: args[0], number: Number(args[1]), token: process.env.GITLAB_TOKEN });
     } else throw new Error('USAGE_INVALID');
     process.stdout.write(formatReport(report, format));
     process.exitCode = report.decision === 'UNAVAILABLE' ? 2 : ['EVIDENCE_SATISFIED', 'OBSERVED_SUCCESS'].includes(report.decision) ? 0 : 1;
@@ -415,7 +426,7 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
 } catch (error) {
   // Never print filesystem paths, provider bodies, tokens or arbitrary exception text.
   const setup = ['init', 'doctor', 'onboard'].includes(command);
-  const report = setup ? setupFailure(error) : unavailable(error);
+  const report = setup ? (await import('./setup.js')).setupFailure(error) : unavailable(error);
   process.stderr.write(formatReport(report, format === 'text' || (format === 'compact' && !setup) ? format : 'json'));
   process.exitCode = 2;
 }

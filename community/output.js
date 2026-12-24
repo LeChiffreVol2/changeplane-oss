@@ -54,6 +54,10 @@ function formatOutcome(report) {
       lines.push(`  Head ${check.headSha} · merge ${check.mergeCommitSha}`);
       const rule = check.effect.maxMs ? `deadline ${check.effect.maxMs} ms`
         : check.effect.limit ? `1 to ${check.effect.limit} results per intent` : 'one stable delivery ID per event';
+      const constraints=check.effect.constraints;
+      if (constraints?.minPerScope) lines.push('  Minimum requests per scope '+constraints.minPerScope);
+      if (constraints?.uniqueResult) lines.push('  Results must belong to one intent per scope');
+      if (constraints?.requireAttempt) lines.push('  Every intent needs an attempt');
       lines.push(`  ${rule} · ${after.measured}/${after.intents} measured · ${before.violations} → ${after.violations} violations · maximum ${after.maximum ?? 'unknown'}${check.effect.maxMs ? ' ms' : ''}`);
     } else lines.push(`  Errors ${before.errors}/${before.spans} → ${after.errors}/${after.spans} · p95 ${before.p95Ms ?? 'unknown'} → ${after.p95Ms ?? 'unknown'} ms`);
     if (maxDirectCalls) {

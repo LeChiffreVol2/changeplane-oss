@@ -6,13 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#083e41">
-  <meta name="description" content="Check what an AI coding agent’s pull request actually did. Compare two retries with identical CI results, then run the open source verifier locally with Node.js.">
+  <meta name="description" content="Verify what a code change did, from a pull request to the final result. Compare retries, webhook delivery and account sync locally with Node.js.">
   <link rel="canonical" href="https://changeplane-oss.vercel.app/">
   <meta property="og:url" content="https://changeplane-oss.vercel.app/">
   <meta property="og:title" content="ChangePlane Open Source · Keep GitHub. Let agents ship.">
   <meta property="og:type" content="website">
   <meta property="og:description" content="One checkout. Four attempts. One reply. See what CI missed, then verify the saved orders on your machine.">
-  <title>ChangePlane Open Source · Verify pull requests from AI coding agents</title>
+  <title>ChangePlane Open Source · Independent verification for software changes</title>
   <style>
     * { box-sizing:border-box }
     :root { --ink:#102f2e; --paper:#fbfaf5; --mint:#b5f0d3; --edge:#d7dfd8; --mono:ui-monospace,"SFMono-Regular",Consolas,monospace }
@@ -130,7 +130,7 @@
     <main class="wrap hero">
       <div class="copy">
         <h1>Keep GitHub. <span>Let agents ship.</span></h1>
-        <p class="intro">Check what your coding agent’s pull request actually did. Compare the CI result with the orders saved after a retry.</p>
+        <p class="intro">Check what a change actually did, whoever wrote it. Start with the orders saved after a retry.</p>
         <a class="jump" href="#start">Run locally <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
       </div>
       <section class="paper" aria-labelledby="retry">
@@ -181,7 +181,7 @@
     <div>
       <span class="label">Open source &nbsp; / &nbsp; Apache-2.0</span>
       <h2 id="local">Run the same check.</h2>
-      <p class="explain">Use Git and Node.js 22.18+ or 24. After cloning, the example runs offline without installing packages, signing in or starting GitHub Actions.</p>
+      <p class="explain">Use Git and Node.js 22.18+ or 24. The example runs offline after cloning. No package install, account or Actions run required.</p>
     </div>
     <div>
       <div class="terminal">
@@ -190,7 +190,7 @@
 cd changeplane-oss
 node examples/verify-retry.mjs</code></pre>
       </div>
-      <p class="source"><a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/examples/verify-retry.mjs">Inspect the example</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#check-a-saved-pr">Check a saved PR</a></p>
+      <p class="source"><a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/examples/verify-retry.mjs">Inspect the example</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#check-a-saved-pr">Check a saved PR</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#more-examples">Webhooks, callbacks and sync</a></p>
     </div>
   </section>
   <footer class="wrap">

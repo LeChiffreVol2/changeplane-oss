@@ -1,6 +1,6 @@
 # ChangePlane public runtime
 
-Connect issue intake, accepted plans, assigned people/agent work, PR evidence and verified delivery in your repository. Start with the [consumer skill](../skills/changeplane/SKILL.md) and [repository lifecycle guide](../docs/repository-lifecycle.md). The CLI, public Action and MCP servers use Node built-ins; they share the deterministic evaluator with the managed runtime.
+Check what a change actually did with `node bin/changeplane.js import-evidence --example --format text`. Then follow one issue from accepted criteria to PRs and destination evidence. Start with the [consumer skill](../skills/changeplane/SKILL.md) and [repository lifecycle guide](../docs/repository-lifecycle.md). The CLI, public Action and MCP servers use Node built-ins; they share the deterministic evaluator with the managed runtime.
 
 ## Check a retry before connecting
 

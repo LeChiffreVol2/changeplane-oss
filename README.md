@@ -2,7 +2,9 @@
 
 **Keep GitHub. Let agents ship.**
 
-Check what an AI coding agent’s pull request actually did. A checkout should save one order. CI passed and the service replied once. Did a retry save a second order?
+Verify what a change did, whether a person or a coding agent wrote it. Link a requirement to its pull requests, check CI for the right commit and reconcile the result against independent records.
+
+A checkout should save one order. CI passed and the service replied once. Did a retry save a second order?
 
 **[Compare both runs in your browser](https://changeplane-oss.vercel.app/)** · [Documentation](docs/README.md) · [Apache-2.0](LICENSE)
 
@@ -25,6 +27,26 @@ The example runs the PR evaluator and checks three synthetic destination snapsho
 | Unknown | `INCOMPLETE` | The service owner supplies the missing destination records and reruns the check. |
 
 The example exits successfully when it finishes showing all three cases. For machine-readable output, add `--json`. The [example source](examples/verify-retry.mjs) reads synthetic records. To check your own data, follow the [local evidence guide](docs/source-evidence.md) with a reviewed contract, redacted records and independent totals.
+
+## More examples
+
+```sh
+node bin/changeplane.js import-evidence --example --format text
+```
+
+| What you need to know | Evidence to bring |
+| --- | --- |
+| Did one request write multiple records? | Attempt history and final destination rows |
+| Did a webhook retry get a different ID? | The receiver's delivery records |
+| Did a callback finish on time? | Callback and final timestamps |
+| Did sync combine different messages? | Account boundaries and distinct result ownership |
+| Which PR should I check first? | Accepted criteria, current PR heads and required CI |
+
+**Review a fix after two returns** with `node bin/changeplane.js import-evidence --example returns --format text`. A duplicate comes back outside the last request. The exercise runs in memory with synthetic CI. [Set up private history](docs/source-evidence.md#review-an-issue-returned-for-more-changes) after verifying the independent inputs.
+
+Read the [contract and context guide](docs/source-evidence.md) before using a redacted export. An observation cannot authorize acceptance, repair or merge. A missing control stays visible even if CI is green.
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Check a saved PR
 
@@ -93,7 +115,7 @@ node bin/changeplane.js runtime
 node bin/changeplane.js init OWNER/REPO --dry-run --format text
 ```
 
-Verify the runtime source revision `0a3fd7034473e0a978d1edd0cb271ba789c3ab35`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
+Verify the runtime source revision `e1c442378c62999b2caab8bc478136300e3bfd6b`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
 
 ## Reproducibility
 

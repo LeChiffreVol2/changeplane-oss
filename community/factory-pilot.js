@@ -1,3 +1,4 @@
+import { effortReport,readPinnedPilot,timeReview } from './review-effort.js';
 import { digest, exact, positive } from './factory-proof.js';
 import { readBoundedJson } from './rollout.js';
 import { CollectionError } from './transport.js';
@@ -31,6 +32,7 @@ function summarize(rows) {
 }
 
 export function pilotReport(data) {
+  if (data?.schemaVersion === 3) return effortReport(data,timedPilot);
   if (data?.schemaVersion === 2) return timedPilot(data);
   requireValid(exact(data, ['schemaVersion', 'evidence', 'coverageComplete', 'rows']) && data.schemaVersion === 1
     && ['synthetic', 'operator_attested'].includes(data.evidence) && typeof data.coverageComplete === 'boolean'
@@ -52,11 +54,11 @@ export function pilotReport(data) {
 
 // Count actual person-time, including open or cancelled work. A follow-up
 // window requires explicit observation through its end, even after day 30.
-function timedPilot(data) {
+function timedPilot(data,now=Date.now()) {
   requireValid(exact(data, ['schemaVersion', 'evidence', 'coverageComplete', 'rows'])
     && ['synthetic', 'operator_attested'].includes(data.evidence) && typeof data.coverageComplete === 'boolean'
     && Array.isArray(data.rows) && data.rows.length <= 5000);
-  const now = Date.now(), day = 86_400_000;
+  const day = 86_400_000;
   const cases = new Set(), intervals = new Map(), recommendations = new Set();
   let missing = 0;
   const rows = data.rows.map(row => {
@@ -135,20 +137,56 @@ function compare(data, rows, missing) {
     limitation: 'Descriptive operator records only. No causal claim, automated approval or release decision.' };
 }
 
-export function readPilot(path) {
-  return pilotReport(readBoundedJson(path, { noFollow: true }));
+export function readPilot(path,pin) {
+  if (pin===undefined) {
+    const data=readBoundedJson(path, { noFollow: true });
+    requireValid(data?.schemaVersion!==3);
+    return pilotReport(data);
+  }
+  const report=pilotReport(readPinnedPilot(path,pin));
+  readPinnedPilot(path,pin);
+  return report;
+}
+
+export function pilotTimer(args) {
+  return timeReview(args,(path,pin)=>{
+    const data=readPinnedPilot(path,pin);
+    pilotReport(data);
+    return data;
+  });
 }
 
 export function pilotText(report) {
+  const format = v => v === null ? 'unknown' : v.toFixed(1);
   const lines = [`Verification pilot · ${report.decision} · ${report.evidence}`];
   if (report.missingRecommendations) lines.push('Missing prospective recommendations · ' + report.missingRecommendations);
   for (const key of ['baseline', 'assisted']) {
-    const g = report[key], format = v => v === null ? 'unknown' : v.toFixed(1);
+    const g = report[key];
     const recurred = w => w.observed ? `${w.recurrences}/${w.observed}` : 'unknown';
     lines.push(`${key} · ${g.started} started · ${g.delivered} delivered · ${g.open} open · ${g.cancelled} cancelled`,
       `  Per start: ${format(g.minutesPerStart)} human minutes · ${format(g.touchesPerStart)} touches`,
       `  Recurrences: 7 days ${recurred(g.recurrence7)} · 30 days ${recurred(g.recurrence30)}`,
       `  Wrong revision ${g.incidents.wrongRevision} · authority violations ${g.incidents.authorityViolation} · known misses ${g.incidents.knownMiss}`);
+    if (report.schemaVersion===3) {
+      const x=g.minutesPerIssue;
+      lines.push('  Minutes per issue · p50 '+format(x.p50)+' · p95 '+format(x.p95),
+        '  Returned '+g.returnedIssues+'/'+g.started+' · '+g.returns+' rounds · '+g.repeatReturns+
+        ' returned twice or more · '+format(g.reworkMinutes)+' review minutes after return');
+      const repeat=g.afterTwoReturns;
+      lines.push('  After the second return · '+repeat.started+' issues · '+repeat.delivered+' delivered · '+
+        format(repeat.minutesPerStart)+' minutes per start · '+repeat.furtherReturns+' further returns');
+      for(const days of [7,30]) {
+        const subset=repeat['escapes'+days];
+        lines.push('  Repeat group day '+days+' · '+(subset.observed?subset.affected+'/'+subset.observed+' affected':'unknown')+
+          ' · '+subset.pending+' windows pending');
+        const w=g['escapes'+days];
+        lines.push('  Escapes through day '+days+' · '+(w.observed?w.affected+'/'+w.observed+' issues · '+
+          w.incidents+' defects':'unknown')+' · '+w.pending+' windows pending');
+      }
+    }
   }
+  if (report.afterTwoReturns) lines.push('After the second return · '+report.afterTwoReturns.decision+
+    ' · Minutes saved per start '+format(report.afterTwoReturns.minutesSavedPerStart));
+  if (report.risks?.length) lines.push(report.risks.join(' · '));
   return [...lines, report.nextAction, report.limitation].join('\n') + '\n';
 }

@@ -11,7 +11,19 @@ const policy = ok => valid(ok, 'OUTCOME_RULE_INVALID');
 const timeRange = w => natural(w.startMs) && natural(w.endMs) && w.startMs < w.endMs && w.endMs <= Date.now();
 export const effectLimits = Object.freeze({ bytes: 4194304, rows: 10000, windows: 24, checks: 40, scopes: 64 });
 
-function rulesFor(plan) {
+// Opt in per reviewed criterion. Some operations legitimately update a
+// shared object, have idle scopes, or complete without a worker attempt.
+export function checkConstraints({kind, constraints}) {
+  policy(constraints && Object.getPrototypeOf(constraints) === Object.prototype
+    && Object.keys(constraints).length > 0);
+  for (const [name, value] of Object.entries(constraints)) {
+    if (name === 'minPerScope') policy(Number.isSafeInteger(value) && value > 0 && value <= effectLimits.rows);
+    else if (name === 'uniqueResult') policy(kind === 'cardinality' && value === true);
+    else policy(name === 'requireAttempt' && value === true);
+  }
+}
+
+export function rulesFor(plan) {
   const p = plan.effectPolicy;
   policy(exact(p, ['targetId', 'trust', 'baseline', 'candidate']) && typeof p.targetId === 'string'
     && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u.test(p.targetId) && ['local', 'signed'].includes(p.trust)
@@ -23,9 +35,11 @@ function rulesFor(plan) {
     const param = { cardinality: 'limit', duration: 'maxMs', identity: null };
     policy(typeof operation === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,79}$/u.test(operation)
       && typeof kind === 'string' && Object.hasOwn(param, kind)
-      && exact(effect, ['kind', 'scopes', ...(param[kind] ? [param[kind]] : [])])
+      && exact(effect, ['kind', 'scopes', ...(param[kind] ? [param[kind]] : []),
+        ...(Object.hasOwn(effect, 'constraints') ? ['constraints'] : [])])
       && Array.isArray(effect.scopes) && effect.scopes.length > 0 && effect.scopes.length <= effectLimits.scopes
       && effect.scopes.every(token) && new Set(effect.scopes).size === effect.scopes.length);
+    if (Object.hasOwn(effect, 'constraints')) checkConstraints(effect);
     if (param[kind]) policy(Number.isSafeInteger(effect[param[kind]]) && effect[param[kind]] > 0
       && (kind !== 'cardinality' || effect.limit <= effectLimits.rows));
     if (!rules.has(operation)) rules.set(operation, { scopes: new Set(effect.scopes), kinds: new Set() });
@@ -61,9 +75,14 @@ function validateRow(source, row, w, rule) {
 }
 
 const key = (scope, id) => scope + '/' + id;
-function collect(files, binding, period, revision, rules) {
+export function effectBuckets(rules) {
   const buckets = new Map();
   for (const name of rules.keys()) buckets.set(name, { gaps: new Set(), intents: new Map(), attempts: new Map(), observations: new Map() });
+  return buckets;
+}
+
+function collect(files, binding, period, revision, rules) {
+  const buckets = effectBuckets(rules);
   const slices = [];
   let rows = 0, bytes = 0, dropped = 0;
   for (const { sample, window } of files) {
@@ -129,13 +148,20 @@ function collect(files, binding, period, revision, rules) {
   return { buckets, dropped };
 }
 
-function join(bucket) {
-  const jobs = new Map();
-  const { gaps, intents, attempts, observations } = bucket;
-  for (const [id, row] of intents) jobs.set(id, {
-    start: row.atMs, latest: row.atMs, end: null, results: new Set(), attempts: new Map(), deliveries: new Set(),
+export function startJob(scope, start, identity) {
+  return {
+    scope, start, latest: start, end: null, firstResult: null, results: null,
+    attempted: false, attempts: identity ? new Map() : null, deliveries: identity ? new Set() : null,
     callback: null, terminal: null, missingField: false,
-  });
+  };
+}
+
+function join(bucket, identity, prepared) {
+  const { gaps, intents, attempts, observations } = bucket;
+  // Local reductions own their job objects. Normalized and signed inputs
+  // stay immutable and may be referenced again by a collection session.
+  const jobs = prepared ? intents : new Map();
+  if (!prepared) intents.forEach((row,id) => jobs.set(id,startJob(row.scope,row.atMs,identity)));
   const lookup = (row, intent) => {
     const job = jobs.get(key(row.scope, intent));
     if (!job) { gaps.add('INTENT_LINK_MISSING'); return; }
@@ -143,9 +169,14 @@ function join(bucket) {
     job.latest = Math.max(job.latest, row.atMs);
     return job;
   };
+  let acknowledgements = 0;
   for (const row of attempts.values()) {
+    if (row.ack) acknowledgements++;
     const job = lookup(row, row.intent);
-    if (job) job.attempts.set(row.id, null);
+    if (job) {
+      job.attempted = true;
+      job.attempts?.set(row.id, null);
+    }
   }
   const owners = new Map();
   for (const row of observations.values()) {
@@ -170,7 +201,12 @@ function join(bucket) {
     }
     const job = lookup(row, row.intent);
     if (!job) continue;
-    if (row.kind === 'result') job.results.add(row.value);
+    // Most requests store one object. Allocate a set only for a second
+    // distinct object. Rereads of the first object never change its count.
+    if (row.kind === 'result') {
+      if (job.firstResult === null) job.firstResult = row.value;
+      else if (row.value !== job.firstResult) (job.results ??= new Set([job.firstResult])).add(row.value);
+    }
     if (row.kind === 'callback') job.callback = Math.min(job.callback ?? Infinity, row.atMs);
     if (row.kind === 'terminal' || row.kind === 'end') {
       valid(job[row.kind] === null || job[row.kind] === row.atMs);
@@ -181,22 +217,44 @@ function join(bucket) {
     if (job.end !== null) valid(job.latest <= job.end);
     if (job.callback !== null && job.terminal !== null) valid(job.terminal >= job.callback);
   }
-  return { jobs, gaps, attempts: attempts.size, acknowledgements: [...attempts.values()].filter(a => a.ack).length };
+  return { jobs, gaps, attempts: attempts.size, acknowledgements };
 }
 
-function measure(bucket, effect) {
-  const { jobs, gaps: missing, attempts, acknowledgements } = join(bucket);
+function constrainedJobs(jobs, effect, gaps) {
+  const { minPerScope, uniqueResult, requireAttempt } = effect.constraints;
+  const counts = new Map(), owners = new Map(), collisions = new Set();
+  for (const job of jobs.values()) {
+    if (requireAttempt && !job.attempted) gaps.add('ATTEMPTS_MISSING_FOR_INTENT');
+    if (minPerScope) counts.set(job.scope, (counts.get(job.scope) ?? 0) + 1);
+    if (uniqueResult && job.firstResult !== null) for (const result of job.results ?? [job.firstResult]) {
+      const id = key(job.scope, result);
+      const owner = owners.get(id);
+      if (owner) { collisions.add(owner); collisions.add(job); }
+      else owners.set(id, job);
+    }
+  }
+  // Raw aliases and normalized tokens differ, but the mapping is bijective
+  // and every row has already been checked against the allowlist.
+  if (minPerScope && (counts.size !== effect.scopes.length ||
+    [...counts.values()].some(n => n < minPerScope))) gaps.add('SCOPE_SAMPLES_MISSING');
+  return collisions;
+}
+
+function measure({ jobs, gaps: missing, attempts, acknowledgements }, effect) {
   const gaps = new Set(missing), signals = new Set();
+  const collisions = effect.constraints && constrainedJobs(jobs, effect, gaps);
   let violations = 0, maximum = null, measured = 0, results = 0;
+  let violation;
+  const flag = code => { signals.add(code); violation = true; };
   for (const job of jobs.values()) {
     if (job.end === null) gaps.add('UNFINISHED_INTENTS');
-    let violation = false;
-    const flag = code => { signals.add(code); violation = true; };
+    violation = false;
     let value;
     if (effect.kind === 'cardinality') {
-      value = job.results.size;
+      value = job.results?.size ?? (job.firstResult === null ? 0 : 1);
       results += value;
       if (value > effect.limit) flag('RESULT_LIMIT_EXCEEDED');
+      if (collisions?.has(job)) flag('RESULT_SHARED_BY_INTENTS');
       // An absent row proves zero only with a closed, complete inventory.
       if (!value && job.end !== null && !missing.size) flag('EXPECTED_RESULT_ABSENT');
       if (!value && (missing.size || job.end === null)) value = undefined;
@@ -222,23 +280,56 @@ function measure(bucket, effect) {
     ...(effect.kind === 'cardinality' ? { results } : {}), signals: [...signals].sort(), gaps: [...gaps].sort() };
 }
 
-export function prepareEffects(plan, binding, before, baselineWindow, finish) {
+// Multiple criteria can share an operation. Resolve links and collisions
+// once per operation. Each measure owns its individual gap and signal sets.
+export function measureEffects(plan, buckets, dropped, prepared = false) {
+  const linked = new Map();
+  const identity = new Set(plan.checks.filter(r => r.effect.kind === 'identity').map(r => r.operation));
+  for (const [op, bucket] of buckets) linked.set(op, join(bucket, identity.has(op), prepared));
+  return { dropped, items: plan.checks.map(rule => measure(linked.get(rule.operation), rule.effect)) };
+}
+
+export function combineEffects(plan, first, second, finish) {
+  const checks = plan.checks.map((rule, i) => {
+    const { scopes, ...effect } = rule.effect;
+    const candidate = second.items[i], baseline = first.items[i];
+    return { operation: rule.operation, effect, baseline, candidate, signals: candidate.signals,
+      newExceptions: [], gaps: [...baseline.gaps.map(g => 'BASELINE_' + g), ...candidate.gaps.map(g => 'CANDIDATE_' + g)] };
+  });
+  return finish(checks, { baseline: first.dropped, candidate: second.dropped });
+}
+
+// Only the local importer supplies a private, one-generation token. Keep
+// measurements private, never memoize an outcome or skip a signed collection.
+const measured = new WeakMap();
+export function prepareEffects(plan, binding, before, baselineWindow, finish, session) {
   const rules = rulesFor(plan);
   const p = plan.effectPolicy;
   const signed = p.trust === 'signed';
   valid(signed ? baselineWindow?.deployment : !baselineWindow, 'RUNTIME_SIGNATURE_INVALID');
   const subject = { ...binding, targetId: p.targetId };
-  const first = collect([{ sample: before, window: baselineWindow }], subject, p.baseline, binding.baseline, rules);
-  const baseline = plan.checks.map(rule => measure(first.buckets.get(rule.operation), rule.effect));
+  function period(files, side) {
+    const memo = session && !signed && files.length === 1 && !files[0].window;
+    const key = memo && JSON.stringify([plan, binding, files[0].sample]);
+    const previous = memo && measured.get(session.previous)?.[side];
+    let value;
+    if (previous && previous.key === key) {
+      value = previous.value;
+      session.work.reusedPeriods++;
+    } else {
+      const { buckets, dropped } = collect(files, subject, p[side], binding[side], rules);
+      value = measureEffects(plan, buckets, dropped);
+    }
+    if (!memo) return value;
+    const current = measured.get(session.current) ?? {};
+    current[side] = { key, value };
+    measured.set(session.current, current);
+    return structuredClone(value);
+  }
+  const first = period([{ sample: before, window: baselineWindow }], 'baseline');
   function evaluate(files) {
-    const second = collect(files, subject, p.candidate, binding.candidate, rules);
-    const checks = plan.checks.map((rule, i) => {
-      const { scopes, ...effect } = rule.effect;
-      const candidate = measure(second.buckets.get(rule.operation), effect);
-      return { operation: rule.operation, effect, baseline: baseline[i], candidate, signals: candidate.signals,
-        newExceptions: [], gaps: [...baseline[i].gaps.map(g => 'BASELINE_' + g), ...candidate.gaps.map(g => 'CANDIDATE_' + g)] };
-    });
-    return finish(checks, { baseline: first.dropped, candidate: second.dropped });
+    const second = period(files, 'candidate');
+    return combineEffects(plan, first, second, finish);
   }
   return { binding, effectPolicy: p,
     observe(sample, window, revision = binding.candidate) {

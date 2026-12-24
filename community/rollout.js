@@ -1,4 +1,5 @@
 import { minimumSamples } from './portable.js';
+import { parseSourceData } from './evidence.js';
 import { openSync, closeSync, fstatSync, readSync, constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { normalizeRepoPath } from '../src/lib/changeplane.js';
@@ -31,7 +32,12 @@ export function readBoundedJson(path, { sha256, noFollow = false } = {}) {
     if (sha256 && createHash('sha256').update(bytes.subarray(0, offset)).digest('hex') !== sha256) {
       throw new CollectionError('EVIDENCE_CHANGED');
     }
-    return JSON.parse(bytes.toString('utf8', 0, offset));
+    const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes.subarray(0,offset));
+    const value=JSON.parse(text);
+    // Preserve fractional OTLP metrics. Effect inventories and plans have
+    // integer-only fields and must also reject duplicate members.
+    if ((value?.binding && Array.isArray(value.windows)) || value?.effectPolicy) return parseSourceData(text);
+    return value;
   } catch (error) {
     if (error instanceof CollectionError) throw error;
     throw new CollectionError('INPUT_INVALID');
