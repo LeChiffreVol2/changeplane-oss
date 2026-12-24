@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#073c40">
+  <meta name="description" content="Verify pull request outcomes offline. Compare a duplicate order with a safe retry, then check saved evidence with the open source ChangePlane CLI or read-only MCP.">
+  <title>ChangePlane Open Source · Verify pull request outcomes offline</title>
+  <style>
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f8f7f2; color:#172a28; font:1rem/1.55 system-ui,sans-serif; }
+    header { background:radial-gradient(ellipse at 10% 0%,#115357,transparent 72%),#05363a; color:#fffef8; }
+    .wrap { width:min(100% - 7vw,70rem); margin:auto; }
+    .brand,.tag,summary,.get,.line,footer { display:flex; align-items:center; }
+    .brand { padding:1.65rem 0; gap:.65rem; font-size:1.35rem; font-weight:650; letter-spacing:-.04em; border-bottom:1px solid #ffffff40; }
+    .logo { display:grid; place-items:center; color:#a1efce; border:1px solid #ffffff50; background:#ffffff10; width:2rem; height:2rem; }
+    .tag,.eyebrow,.label { font:600 .74rem/1.4 ui-monospace,monospace; letter-spacing:.075em; text-transform:uppercase; }
+    .tag { margin-left:auto; color:#b5dfcf; }
+    .lead { display:grid; grid-template-columns:1.12fr 1fr; gap:6%; align-items:center; padding:clamp(3rem,7vw,6rem) 0; }
+    h1,h2,h3,p { margin:0; }
+    h1 { font-size:clamp(3rem,5vw,4.55rem); letter-spacing:-.067em; line-height:1.04; }
+    h2 { font-size:clamp(1.45rem,2.4vw,2rem); line-height:1.16; letter-spacing:-.045em; }
+    h3 { font-size:1.25rem; letter-spacing:-.028em; }
+    p { margin:.85rem 0; }
+    .intro { max-width:29rem; color:#d3e5df; font-size:1.12rem; margin:1.45rem 0 1.9rem; }
+    a { color:inherit; text-underline-offset:.26rem; }
+    :focus-visible { outline:3px solid #cf8c2c; outline-offset:4px; }
+    .get,summary { width:fit-content; color:#07383c; background:#f9f8f3; gap:1.25rem; padding:.86rem 1.1rem; border-radius:.32rem; font-weight:620; text-decoration:none; transition:background .15s; }
+    .get:hover { background:#bfead7; }
+    small { display:block; margin-top:.85rem; color:#badbd4; font-size:.86rem; }
+    .sample { background:#f9f8f3; color:#182e2a; padding:clamp(1.5rem,3vw,2.65rem); border-radius:.4rem; }
+    .eyebrow,.label { color:#196957; margin-bottom:1.05rem; }
+    .sample p,main p,footer { color:#475c57; }
+    .line { gap:.85rem; justify-content:space-between; border-top:1px solid #cdd7d0; padding:.85rem 0; font-size:.92rem; }
+    .line strong { color:#11624b; }
+    .line .warn { color:#923b21; }
+    summary { background:#152c29; color:white; width:100%; justify-content:space-between; cursor:pointer; margin-top:1.35rem; margin-bottom:1rem; }
+    summary::-webkit-details-marker { display:none; }
+    summary::after { content:'+'; }
+    details[open] summary::after { content:'−'; }
+    summary:hover { background:#205c50; }
+    main.wrap { padding:3.5rem 0; }
+    article { display:grid; grid-template-columns:30% minmax(0,1fr); gap:6%; border-top:1px solid #cdd7d0; padding:1.8rem 0; }
+    article p:first-child { margin-top:0; }
+    main h2 { margin-bottom:2rem; }
+    pre,code { overflow-wrap:anywhere; font: .89rem/1.6 ui-monospace,monospace; }
+    pre { white-space:pre-wrap; padding:1rem; background:#e6eeea; border-left:3px solid #176755; }
+    footer { padding:1.5rem 0; justify-content:space-between; border-top:1px solid #cdd7d0; font-size:.88rem; gap:1rem; flex-wrap:wrap; }
+    @media(max-width:850px) {
+      .wrap { width:min(100% - 2.5rem,36rem); }
+      .lead,article { grid-template-columns:100%; gap:1.35rem; }
+      .lead { padding:2.5rem 0; gap:2rem; }
+      h1 { font-size:clamp(2.22rem,9vw,4rem); }
+      .intro { font-size:1rem; margin:1rem 0 1.45rem; }
+      .brand { font-size:1.07rem; padding:1rem 0; }
+      .tag { font-size:.66rem; }
+      .sample { padding:1.25rem; }
+      .line { font-size:.82rem; gap:.4rem; }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="wrap">
+    <div class="brand"><span class="logo" aria-hidden="true">✓</span>ChangePlane <span class="tag">Open Source</span></div>
+    <div class="lead">
+      <div>
+        <h1>Keep GitHub. <br>Let agents ship.</h1>
+        <p class="intro">Did the pull request deliver what the issue asked for? Check the evidence on your machine with the CLI or your agent.</p>
+        <a class="get" href="changeplane-community-0.4.1.tar.gz" download>Download .tar.gz <span aria-hidden="true">↓</span></a>
+        <small>Apache-2.0 · Node.js 22.18+ · No account or model key</small>
+      </div>
+      <section class="sample">
+        <div class="eyebrow">Synthetic example · Saved results</div>
+        <h2>Did the retry create a duplicate?</h2>
+        <p>One request should save one order. Both runs recorded 4 attempts and one acknowledgement. See what the destination actually saved.</p>
+        <details>
+          <summary>Compare both runs</summary>
+          <div class="line">Sample A <b>2 orders</b> <strong class="warn">Duplicate</strong></div>
+          <div class="line">Sample B <b>1 order</b> <strong>As expected</strong></div>
+          <p>Investigate sample A before accepting the work. People make the final decision. GitHub controls merging.</p>
+        </details>
+      </section>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <div class="label">Offline quickstart</div>
+    <h2>Check a pull request offline.</h2>
+    <article><h3>01 &nbsp; Verify the download</h3><div>
+      <p>Save the archive in a new folder. Compare this result with the release record in <code>LeChiffreVol2/changeplane-oss</code> on GitHub. Stop if the source or hash is uncertain.</p>
+      <pre><code>shasum -a 256 changeplane-community-0.4.1.tar.gz</code></pre>
+      <p>Archive SHA-256 · <a href="SHA256SUMS" download>Checksums</a></p>
+      <code>c2feeb339687da25cf82cd9c1d44821e2286292ae710c372134e3a38b41dbdf0</code>
+    </div></article>
+    <article><h3>02 &nbsp; Check the revision</h3><div>
+      <p>Unpack the source and check the runtime. No npm install is required.</p>
+      <pre><code>tar -xzf changeplane-community-0.4.1.tar.gz
+cd changeplane-community-0.4.1
+node bin/changeplane.js runtime</code></pre>
+      <p>Match <code>sourceRevision</code> to this source commit.</p>
+      <code>72a2a188be27e5b8f23cff130ac152d407a0a855</code>
+    </div></article>
+    <article><h3>03 &nbsp; Try two saved PRs</h3><div>
+      <p>These two fixtures show how the CLI handles a successful check and a failed check.</p>
+      <pre><code>node bin/changeplane.js evaluate examples/community/satisfied.json
+node bin/changeplane.js evaluate examples/community/failed.json</code></pre>
+      <p>Expect <code>EVIDENCE_SATISFIED</code> followed by <code>REVIEW_REQUIRED</code>. The second command intentionally exits with code 1.</p>
+      <p>To inspect retry outcomes locally, run the bundled synthetic evidence exercise.</p>
+      <pre><code>node examples/factory-retry/evidence-run.mjs</code></pre>
+    </div></article>
+    <article><h3>04 &nbsp; Use your agent</h3><div>
+      <p>Point your agent at the verified folder and <code>skills/changeplane/SKILL.md</code>. Start read-only. See <code>docs/community.md</code> for CLI and MCP setup.</p>
+      <p>The CLI works directly from this download. The original GitHub Actions and online installer require access to the development repository. Use the local commands above for public installations.</p>
+    </div></article>
+    <footer><b>ChangePlane Open Source</b> Apache-2.0 · Free for personal and commercial use</footer>
+  </main>
+</body>
+</html>
