@@ -354,3 +354,153 @@ test('all six transitions can arrive in reverse order and still count once per s
   assert.deepEqual(result,summarize(batches.map(group=>group.at(-1))));
   assert.equal(summarize(batches.map(group=>group.at(-1)).concat(bytes(withdrawal(row(5).session)))).sessions,9);
 });
+
+function volunteer(t) {
+  const s = sandbox(t);
+  const hook = join(s.home,'synthetic.mjs');
+  function intercept() {
+    Date.now = () => Number(process.env.FIXED_TIME);
+    const {appendFileSync} = process.getBuiltinModule('node:fs');
+    const target = 'https://changeplane-oss-consent.vercel.app/api/participate';
+    const label = 'oss-2026-12-26';
+    const expected = label+' '+target+'\n';
+    globalThis.fetch = async (url,o) => {
+      const mode = process.env.TEST_MODE;
+      appendFileSync(process.env.HOME+'/wire',JSON.stringify({url,...o,signal:!!o.signal})+'\n');
+      if (url === 'https://changeplane-oss.vercel.app/oss-consent.txt') {
+        if (mode === 'redirect') return new Response(null,{status:302,headers:{location:'https://invalid.example'}});
+        return new Response(mode==='forged' ? expected.toUpperCase() : expected,
+          {headers:{'content-length':String(expected.length)}});
+      }
+      if (mode==='offline') throw new Error('private-customer-name');
+      if (mode==='limit') return new Response('private-payload',{status:429});
+      return new Response(null,{status:204,headers:{'x-oss-ack':mode==='wrong'?'bad':label}});
+    };
+  }
+  writeFileSync(hook,'('+intercept.toString()+')()');
+  Object.assign(s.env,{NODE_OPTIONS:'--import='+pathToFileURL(hook).href,FIXED_TIME:String(Date.parse('2026-12-28Z')),
+    CHANGEPLANE_ANALYTICS_URL:'https://wrong.invalid',TEST_MODE:'ok'});
+  const events = () => existsSync(join(s.home,'wire')) ? raw(join(s.home,'wire')).trim().split('\n').map(x=>JSON.parse(x)) : [];
+  return {...s,events,posts:()=>events().filter(e=>e.body).map(e=>JSON.parse(e.body)),
+    enroll:()=>s.ok('start','external','website','clone','--share','--consent')};
+}
+
+privateTest('local consent is never upgraded and closed dates, wrong flags and cohorts cannot send',t => {
+  const s=volunteer(t);
+  s.ok('start','external','github','clone','--consent');
+  s.bad('start','external','website','--share','--consent');
+  s.ok('export','--consent'); s.ok('withdraw','--consent'); s.ok('stop');
+  for (const who of ['owner','synthetic']) s.bad('start',who,'website','--share','--consent');
+  s.bad('start','external','website','--share');
+  s.bad('start','external','website','--consent','--share');
+  for (const date of ['2026-12-25T23:59:59Z','2027-01-25T00:00:00Z']) {
+    s.env.FIXED_TIME=String(Date.parse(date));
+    s.bad('start','external','website','--share','--consent');
+  }
+  assert.deepEqual(s.events(),[]);
+});
+
+privateTest('remote opt-in automatically sends only changed choices and selected PR progress with no export',t => {
+  const s=volunteer(t), a=project(s);
+  const result=s.ok('start','external','search','--share','--consent');
+  assert.equal(result.delivery,'confirmed');
+  s.ok('acquired','clone');
+  s.bad('retry','--consent');
+  s.bad('export','--consent');
+  assert.equal(existsSync(s.report),false);
+  assert.equal(s.ok('status').automaticUpload,true);
+  const normal=s.node(cli,'check-local',a.root);
+  const pr=n=>s.node(cli,'check-local',a.root,'--measure-pr',n);
+  for (let i=0;i<2;i++) {
+    const measured=pr('78254832');
+    assert.equal(measured.stdout,normal.stdout); assert.equal(measured.status,normal.status);
+  }
+  const next=pr('78254833');
+  const local=JSON.parse(raw(s.file));
+  for (const q of ['next','useful']) s.ok(q,'yes',next.stderr.match(new RegExp(q+' yes[|]no ([a-f0-9]{12})'))[1]);
+  const writes=s.posts();
+  assert.equal(writes.length,6);
+  assert.equal(new Set(writes.map(x=>x.capability)).size,1);
+  assert.equal(writes[0].data.acquired,null);
+  assert.equal(writes[2].data.repeated,false);
+  assert.deepEqual(writes.at(-1).data,{discovered:'search',acquired:'clone',activated:'local',
+    repeated:true,next:'yes',finding:true,useful:'yes'});
+  for (const event of s.events()) {
+    assert.equal(event.credentials,'omit'); assert.equal(event.redirect,'error');
+    assert.equal(event.signal,true); assert.equal(event.referrerPolicy,'no-referrer');
+    assert(!event.headers.authorization && !event.headers.cookie);
+    for (const value of [...canaries,a.sha,local.secret,local.scope,local.first,local.second,local.order,local.answer,
+      local.event.session,s.home,'wrong.invalid','78254832','78254833']) assert(!JSON.stringify(event).includes(value));
+  }
+  assert(!JSON.stringify([result,s.ok('status'),s.preview()]).includes(local.remote.capability));
+  assert.equal(s.ok('withdraw','--consent').withdrawn,true);
+  assert.equal(s.posts().at(-1).data,null);
+  assert.deepEqual(s.ok('status'),{enabled:false});
+  assert.equal(existsSync(s.file),false);
+});
+
+privateTest('recipient mismatch, outage, rate limit, wrong ack and bounded restart retries leave the verdict alone',t => {
+  const s=volunteer(t), {root}=project(s);
+  for (const failure of ['redirect','forged']) {
+    s.env.TEST_MODE=failure;
+    assert.equal(s.enroll().delivery,'unconfirmed'); s.ok('stop');
+  }
+  assert.equal(s.posts().length,0);
+  s.env.TEST_MODE='wrong'; assert.equal(s.enroll().delivery,'unconfirmed');
+  const base=s.node(cli,'check-local',root);
+  const measure=()=>s.node(cli,'check-local',root,'--measure-pr','123');
+  s.env.TEST_MODE='offline';
+  for (let i=0;i<2;i++) {
+    const r=measure();
+    assert.equal(r.status,base.status); assert.equal(r.stdout,base.stdout);
+    assert.match(r.stderr,/unconfirmed/); assert(!r.stderr.includes(canaries[0]));
+  }
+  assert.equal(s.posts().length,2);
+  for (const failure of ['limit','wrong','ok']) {
+    s.env.TEST_MODE=failure;
+    s.env.FIXED_TIME=String(Number(s.env.FIXED_TIME)+3600001);
+    assert.match(measure().stderr,/unconfirmed/);
+  }
+  assert.equal(s.posts().length,4);
+  assert.equal(s.ok('status').delivery,'unconfirmed');
+  s.ok('stop');
+  assert.equal(s.posts().length,4);
+});
+
+privateTest('lost deletion acknowledgement leaves only revocation access, never resubmits observations',t => {
+  const s=volunteer(t);
+  s.enroll();
+  s.env.TEST_MODE='offline';
+  const result=s.node(cli,'analytics','withdraw','--consent');
+  assert.equal(result.status,2);
+  assert.equal(JSON.parse(result.stdout).withdrawn,false);
+  assert.deepEqual(Object.keys(JSON.parse(raw(s.file))),['revoking','study','capability']);
+  s.bad('preview'); s.bad('acquired','archive');
+  assert.equal(s.ok('status').withdrawalPending,true);
+  s.env.TEST_MODE='ok';
+  assert.equal(s.ok('withdraw','--consent').withdrawn,true);
+  assert.deepEqual(s.posts().map(e=>e.data===null),[false,true,true]);
+  assert.equal(existsSync(s.file),false);
+  s.enroll();
+  s.env.FIXED_TIME=String(Date.parse('2027-01-25T00:00:00Z'));
+  assert.deepEqual(s.ok('status'),{enabled:false});
+  assert.equal(s.posts().length,4);
+});
+
+privateTest('failed enrollment can retry a single current snapshot without disclosing local IDs',t=>{
+  const s=volunteer(t);
+  s.env.TEST_MODE='offline';
+  s.enroll();
+  s.bad('retry');
+  assert.equal(s.ok('retry','--consent').delivery,'unconfirmed');
+  assert.equal(s.posts().length,1);
+  s.env.TEST_MODE='ok';
+  s.env.FIXED_TIME=String(Number(s.env.FIXED_TIME)+60000);
+  assert.equal(s.ok('retry','--consent').delivery,'confirmed');
+  assert.equal(s.posts().length,2);
+  assert.deepEqual(s.posts()[0],s.posts()[1]);
+  assert.deepEqual(s.preview(),s.posts()[1].data);
+  s.bad('retry','--consent');
+  assert.equal(s.ok('stop').localOnly,true);
+  assert.equal(s.posts().length,2);
+});

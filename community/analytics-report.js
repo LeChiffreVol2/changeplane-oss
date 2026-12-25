@@ -37,7 +37,7 @@ export function decode(bytes, project) {
   return value;
 }
 
-function extendsEarlier(a,b) {
+export function extendsEarlier(a,b) {
   return Object.keys(a).every(k => a[k] === null || a[k] === false || a[k] === b[k]);
 }
 

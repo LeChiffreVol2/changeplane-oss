@@ -263,6 +263,6 @@ See [team qualification](repository-team-qualification.md) for the conditions ex
 
 ## Uninstall and data
 
-Remove the assessment workflow and its policy through your normal configuration review. Revoke any token created only for the CLI. Delete local reports if desired. There is no ChangePlane account, database enrollment, server-side assessment history or telemetry to remove. GitHub retains workflow metadata and logs according to your repository settings. Keep reports and credentials on your own machine. Never post private evidence in public issues.
+Remove the assessment workflow and its policy through your normal configuration review. Revoke any token created only for the CLI. Delete local reports if desired. There is no ChangePlane account or server-side assessment history to remove. If you joined the separate [optional OSS study](analytics.md), withdraw before deleting your local session. GitHub retains workflow metadata and logs according to your repository settings. Keep reports and credentials on your own machine. Never post private evidence in public issues.
 
 For team uninstall, stop participating writers and the observer first. Preserve any worktrees and active task branches. After the owner has confirmed no writers remain, archive the coordination history or remove `changeplane/team-state` through the repository’s normal maintenance process; remove operator credentials and configuration. Do not delete another developer’s worktree or active reservation as a cleanup shortcut.
