@@ -47,6 +47,7 @@ Usage:
   changeplane inspect-gitlab GROUP/PROJECT MR_NUMBER
   changeplane --version
   changeplane runtime
+  changeplane analytics --help   Optional local session. No automatic collection or uploads.
 
 From a source checkout: node bin/changeplane.js COMMAND
 Existing node community/cli.js commands remain supported.
@@ -109,6 +110,24 @@ function setupOptions(args, SetupError) {
   return options;
 }
 
+// Analytics is never a prerequisite for a verdict. Don't load it or open the
+// home directory during ordinary checks. Never pass a report to the recorder.
+async function beginMeasurement() {
+  try {
+    const {ticket,record} = await import('./analytics.js');
+    const id = ticket();
+    return input => process.stderr.write(record(id,input));
+  } catch { return null; }
+}
+function measureSafely(save, input) {
+  try {
+    if (!save) throw new Error();
+    save(input());
+  } catch {
+    process.stderr.write('Analytics skipped. Check consent, acquisition, scope and storage with analytics status. Assessment unchanged.\n');
+  }
+}
+
 let format = 'json', command;
 try {
   const argv = process.argv.slice(2);
@@ -123,12 +142,18 @@ try {
   else if (command === '--version' && args.length === 0) process.stdout.write(`${COMMUNITY_VERSION}\n`);
   else if (command === 'runtime' && args.length === 0) process.stdout.write(JSON.stringify({
     version: COMMUNITY_VERSION, sourceRevision: (await import('./setup.js')).setupRuntime().revision,
-    capabilities: ['check-local', 'import-evidence', 'evidence-context', 'local-verify', 'offline-review', 'repository', 'rollout', 'impact', 'git-impact', 'outcome', 'runtime-review', 'policy-replay', 'signed-inventory', 'monitor', 'incident', 'rollback-drill', 'factory',
+    capabilities: ['check-local', 'analytics', 'import-evidence', 'evidence-context', 'local-verify', 'offline-review', 'repository', 'rollout', 'impact', 'git-impact', 'outcome', 'runtime-review', 'policy-replay', 'signed-inventory', 'monitor', 'incident', 'rollback-drill', 'factory',
       'issue-lifecycle', 'verify-issue', 'inspect', 'native-feedback', 'doctor', 'init', 'onboard', 'watch-codex', 'pipeline', 'follow', 'human-review', 'isolated-review', 'mcp', 'team'],
     nextAction: 'Start offline with check-local PROJECT --format text. For another PR use its branch and fresh evidence. For authorized GitHub reads use onboard OWNER/REPO PR_NUMBER --format text.',
   }, null, 2) + '\n');
-  else if (command === 'check-local') {
-    (await import('./check-local.js')).localCommand(args, format);
+  else if (command === 'analytics' && index === -1) {
+    (await import('./analytics.js')).analyticsCommand(args);
+  } else if (command === 'check-local') {
+    const enabled = args.includes('--measure-pr');
+    const save = enabled ? await beginMeasurement() : null;
+    const local = await import('./check-local.js');
+    const result = local.localCommand(args, format);
+    if (enabled && result?.pr) measureSafely(save,() => local.measurement(result));
   } else if (command === 'evaluate' && args.length === 1 && args[0] === '--help') {
     process.stdout.write(`changeplane evaluate SNAPSHOT.json [--format json|text|compact]
 Replay a saved ChangePlane snapshot. This does not refresh the PR or consult Git.
@@ -138,6 +163,7 @@ Exit 0 for matching evidence, 1 for findings, 2 for unavailable input.
 `);
   } else if (command === 'inspect' && args.length === 1 && args[0] === '--help') {
     process.stdout.write(`changeplane inspect OWNER/REPO PR_NUMBER [--with-feedback] [--format text|json|compact]
+Add --measure for a previously enrolled local analytics session. No extra GitHub requests.
 Reads GitHub. For offline work use check-local PROJECT --format text or evaluate SNAPSHOT.json.
 `);
   } else if (command === 'factory') {
@@ -373,6 +399,11 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
         args.splice(args.indexOf('--with-feedback'), 1); includeFeedback = true;
         if (args.includes('--with-feedback')) throw new Error('USAGE_INVALID');
       }
+      const measure = ['inspect','onboard'].includes(command) && args.includes('--measure');
+      if (measure) {
+        args.splice(args.indexOf('--measure'),1);
+        if (args.includes('--measure')) throw new Error('USAGE_INVALID');
+      }
       const setupSelection = {};
       if (command === 'onboard') for (const [flag, key] of [['--check', 'check'], ['--workflow', 'workflow']]) {
         const i = args.indexOf(flag);
@@ -430,6 +461,7 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
         return followPipeline({ ...options, runReview, retryReview }, {
           directory: process.env.CHANGEPLANE_STATE_DIR || join(homedir(), '.local', 'state', 'changeplane'), runReview: configuredReviewRunner() });
       };
+      const save = measure ? await beginMeasurement() : null;
       const inspect = command === 'onboard' ? onboard : command === 'follow' ? follow : command === 'pipeline' ? inspectPipeline : inspectPullRequest;
       const wait = command === 'onboard' ? onboard : command === 'follow' ? follow : command === 'pipeline' ? inspectPipeline : waitForPullRequest;
       if (waitSeconds === undefined && command !== 'follow') report = await inspect(options);
@@ -440,6 +472,17 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
         try { report = await wait({ ...options, waitSeconds, signal: controller.signal }); }
         finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
       }
+      if (measure) measureSafely(save,() => {
+        const observed = report.observation, binding = report.handback?.binding;
+        if (observed?.source !== 'github-api' || observed.identity?.forge !== 'github'
+          || observed.pullRequest !== options.number || !binding?.identity
+          || observed.identity.repositoryId !== binding.identity.repositoryId
+          || observed.identity.changeId !== binding.identity.changeId
+          || binding.headSha !== report.headSha || report.currentHeadSha !== report.headSha
+          || report.decision === 'UNAVAILABLE') throw new Error();
+        return {mode:'github',scope:observed.identity.repositoryId,pr:observed.identity.changeId,
+          head:report.headSha,finding:report.findings.some(x => x.code !== 'EVIDENCE_PENDING')};
+      });
     } else if (command === 'inspect-gitlab' && args.length === 2 && /^[1-9][0-9]*$/u.test(args[1])) {
       report = await (await import('./gitlab.js')).inspectMergeRequest({ project: args[0], number: Number(args[1]), token: process.env.GITLAB_TOKEN });
     } else throw new Error('USAGE_INVALID');
