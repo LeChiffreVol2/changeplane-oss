@@ -78,6 +78,7 @@ export async function storedReview({root,contract,current,positions,input,verify
   const rounds=prior.history?.rounds??[], last=rounds.at(-1);
   if(!last && !positions && !choose) throw new CollectionError('RETURN_STORE_EMPTY');
   const sameRevision=!positions && last?.revision===current.revision;
+  if(receiptOnly && last.revision!==current.revision) throw new CollectionError('RETURN_REVISION_MISMATCH');
   if(receiptOnly || sameRevision) {
     check(last.revision===current.revision && Array.isArray(last.positions));
     positions=last.positions;

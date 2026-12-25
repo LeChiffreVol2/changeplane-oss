@@ -59,9 +59,10 @@ export function exactImpactPath(path) {
   } catch { return false; }
 }
 
-function changedFiles(git, mergeBase, headSha) {
+function changedFiles(git, mergeBase, headSha, allowEmpty = false) {
   const diff = git(['diff-tree', '--no-commit-id', '-r', '-z', '--name-status', '--no-color', '--no-ext-diff',
     '--no-textconv', '--ignore-submodules=none', '--find-renames=50%', '-l1000', mergeBase, headSha, '--']);
+  if (!diff && allowEmpty) return [];
   if (!diff) throw new CollectionError('IMPACT_EMPTY_DIFF');
   if (!diff.endsWith('\0')) unavailable();
   const fields = diff.slice(0, -1).split('\0');
@@ -78,7 +79,7 @@ function changedFiles(git, mergeBase, headSha) {
   return files;
 }
 
-function trustedFiles(git, baseSha) {
+function trustedFiles(git, baseSha, parse = JSON.parse) {
   const files = new Map();
   const entries = git(['ls-tree', '--full-tree', '-z', baseSha, '--', '.changeplane.json', mappingPath]);
   for (const entry of entries.split('\0').filter(Boolean)) {
@@ -86,7 +87,7 @@ function trustedFiles(git, baseSha) {
     if (!match) throw new CollectionError('IMPACT_CONFIG_INVALID');
     const source = git(['cat-file', 'blob', match[1]], { maxBuffer: 64_000 });
     try {
-      const value = JSON.parse(source);
+      const value = parse(source);
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
       files.set(match[2], value);
     } catch { throw new CollectionError('IMPACT_CONFIG_INVALID'); }
@@ -111,7 +112,13 @@ function sourceIndex(git, baseSha) {
 }
 
 export function readImpactSnapshot(options) {
-  const top = localGit(options.cwd ?? process.cwd())(['rev-parse', '--show-toplevel']).replace(/\r?\n$/u, '');
+  let top;
+  try {
+    top = localGit(options.cwd ?? process.cwd())(['rev-parse', '--show-toplevel']).replace(/\r?\n$/u, '');
+  } catch (error) {
+    if (options.localReview) throw new CollectionError('LOCAL_DIRECTORY_INVALID');
+    throw error;
+  }
   const git = localGit(top);
   if (options.repository) {
     const url = git(['config', '--local', '--get', 'remote.origin.url']).trim();
@@ -127,11 +134,31 @@ export function readImpactSnapshot(options) {
   const mergeBase = git(['merge-base', '--all', baseSha, headSha]).trim();
   if (!sha.test(mergeBase)) unavailable();
   const files = changedFiles(git, mergeBase, headSha);
-  const trusted = trustedFiles(git, baseSha);
+  const trusted = trustedFiles(git, baseSha, options.parseConfig);
   const source = options.skipSourceIndex ? null : sourceIndex(git, baseSha);
   const current = revisions(git, options);
   if (current.headSha !== headSha || current.baseSha !== baseSha || current.trustedTip !== trustedTip) {
     throw new CollectionError('EVIDENCE_CHANGED');
   }
   return { binding: { ...binding, mergeBase }, files, ...trusted, source };
+}
+
+// A previous observation may add context, never narrow the full PR diff.
+export function changesSince(cwd, binding, previous) {
+  const git = localGit(cwd);
+  try {
+    if (!sha.test(previous) || previous === binding.mergeBase ||
+        git(['merge-base', binding.mergeBase, previous]).trim() !== binding.mergeBase ||
+        git(['merge-base', previous, binding.headSha]).trim() !== previous) {
+      throw new Error();
+    }
+    return changedFiles(git, previous, binding.headSha, true);
+  } catch { throw new CollectionError('LOCAL_PRIOR_INVALID'); }
+}
+
+export function verifyLocalRefs(options, binding) {
+  const current = revisions(localGit(options.cwd), options);
+  if (current.headSha !== binding.headSha || current.trustedTip !== binding.trustedTip) {
+    throw new CollectionError('EVIDENCE_CHANGED');
+  }
 }

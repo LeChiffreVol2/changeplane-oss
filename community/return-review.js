@@ -137,7 +137,7 @@ export function returnTrail({history,state,turns}) {
 }
 export function returnLines({returns,items,outside,legacyBuilds}) {
   return [
-    returns+' prior return'+(returns===1?'':'s')+' · Review all '+items.length+' current criteria',
+    returns+' prior return'+(returns===1?'':'s')+(' · '+(items.length===1?'Review the current criterion':'Review all '+items.length+' current criteria')),
     'Flagged or incomplete outside the last request · '+(outside.map(i=>'['+i+']').join(' ')||'none'),
     ...(legacyBuilds?['Earlier entries lack build IDs. Verify distinct builds independently.']:[]),
     ...items.map(item=>'['+item.position+'] PR #'+item.pr+' · '+item.owner+' · '+returnLabel(item)+' · '+returnTrail(item)),

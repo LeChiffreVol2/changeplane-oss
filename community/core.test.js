@@ -388,3 +388,31 @@ test('bounded wait, onboarding and MCP preserve the feedback selection without a
   await assert.rejects(callAssessmentTool('changeplane_pipeline', { pullRequest: 7, includeFeedback: true },
     { CHANGEPLANE_REPOSITORY: 'example/project' }), { code: 'INPUT_INVALID' });
 });
+
+test('a trusted reader can export the existing check observation with no extra reads or inferred plan', async () => {
+  const prior = fixture();
+  const ordinary = await inspect(prior.read);
+  assert.equal(ordinary.localCI, undefined);
+  const f = fixture();
+  const args = { repository:'example/project', number:7, read:f.read, includeLocalCI:true };
+  await assert.rejects(inspectPullRequest(args), {code:'INPUT_INVALID'});
+  assert.deepEqual(f.requests,[]);
+  const start = Date.now();
+  const supplied = ['src/**'];
+  const report = await inspectPullRequest({...args, plannedPaths:supplied});
+  supplied[0]='other/**';
+  assert.deepEqual(f.requests, prior.requests);
+  assert.ok(report.localCI.observedMs >= start && report.localCI.observedMs <= Date.now());
+  assert.deepEqual(report.localCI, {
+    observedMs:report.localCI.observedMs, baseSha:base, headSha:head, plannedPaths:['src/**'],
+    checks:[{name:'Behavior',source:'github-actions',workflowPath:'.github/workflows/ci.yml',headSha:head,status:'completed',conclusion:'success'}]
+  });
+  const pending=fixture();
+  pending.run.status='queued'; pending.run.conclusion=null;
+  const update=await inspectPullRequest({...args,read:pending.read,plannedPaths:['src/**']});
+  assert.equal(update.localCI.checks[0].status,'in_progress');
+  assert.equal(update.localCI.checks[0].conclusion,null);
+  const moved=fixture();
+  moved.pr.base.sha='d'.repeat(40);
+  await assert.rejects(inspectPullRequest({...args,read:moved.read,plannedPaths:['src/**']}),{code:'EVIDENCE_CHANGED'});
+});

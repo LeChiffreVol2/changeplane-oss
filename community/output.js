@@ -82,7 +82,7 @@ export function formatReport(report, format = 'json') {
   if (format === 'json') return JSON.stringify(report, null, 2) + '\n';
   if (report.kind === 'changeplane.git-impact' && format === 'text') return formatGitImpact(report);
   if (report.kind === 'changeplane.issue-outcome' && format === 'text') return formatOutcome(report);
-  const clean = value => String(value).replace(/[\u0000-\u001f\u007f-\u009f]/gu, ' ');
+  const clean = value => String(value).replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/gu, ' ');
   if (report.kind === 'changeplane.repository-overview' && format === 'text') return [
     'What needs you today?', `Repository: ${report.repository}`,
     `Observed default revision: ${report.binding?.baseSha ?? 'unavailable'}`,
@@ -150,7 +150,11 @@ export function formatReport(report, format = 'json') {
       `Resume: ${report.workspace.actions.resume}`, '', 'Evidence details'] : []),
     `ChangePlane: ${report.decision}`,
     `Assessed revision: ${summary.headSha ?? 'unavailable'}`,
-    `Current revision: ${summary.currentHeadSha ?? 'unavailable'}`,
+    ...(report.observation?.source === 'provided-snapshot'
+      ? [`Current revision: ${summary.currentHeadSha ?? 'unavailable'} (saved file)`,
+        'Offline replay only. Check the actual head again with check-local or inspect.',
+        ...(report.observation.ignoredChecks ?? []).map(job => `Ignored check on another head · ${job.name} · ${job.headSha}`)]
+      : [`Current revision: ${summary.currentHeadSha ?? 'unavailable'}`]),
     ...(binding?.identity ? [`Change request: ${binding.identity.forge} ${binding.identity.origin} repository ${binding.identity.repositoryId} change ${binding.identity.changeId}`,
       `Source repository: ${binding.identity.sourceRepositoryId}`] : []),
     ...(summary.baseSha ? [`Base revision: ${summary.baseSha}`] : []),
@@ -183,7 +187,7 @@ export function formatReport(report, format = 'json') {
     ] : []),
     ...(report.code ? [`Reason: ${report.code}`] : []),
     ...(report.wait ? [`Wait: ${report.wait.outcome}; ${report.wait.inspections} inspections within ${report.wait.secondsRequested} seconds requested`] : []),
-    ...((report.findings ?? []).map(item => `Finding: ${item.code}`)),
+    ...((report.findings ?? []).map(item => `Finding: ${item.code}${report.observation?.source === 'provided-snapshot' && item.path ? ' · ' + item.path : ''}`)),
     ...(!report.workspace ? [`Next: ${summary.nextActionCode === 'REOBSERVE_REVISION'
       ? 'Read the current PR revision and workflow attempt, then reassess fresh evidence.'
       : report.message ?? report.nextAction}`] : []),
