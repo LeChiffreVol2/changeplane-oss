@@ -7,15 +7,19 @@ import { parseData, parseSourceData } from './evidence.js';
 import { boundedFile } from './evidence-cli.js';
 import { changesSince, readImpactSnapshot, verifyLocalRefs } from './impact-git.js';
 import { analyzeImpact, pathRule } from './impact.js';
+import { reviewMemory } from './review-memory.js';
 import { CollectionError } from './transport.js';
 
-export const localHelp = `changeplane check-local [PROJECT] [--since PREVIOUS_HEAD_SHA] [--ci FILE] [--format text|json]
+export const localHelp = `changeplane check-local [PROJECT] [--remember | --since PREVIOUS_HEAD_SHA] [--default-ref REF] [--ci FILE] [--format text|json]
 Run from your project or pass its directory. Only committed changes in HEAD count.
 Compare with cached origin/HEAD, falling back to main. For a different trusted
-default, set CHANGEPLANE_IMPACT_DEFAULT_REF to its full ref, e.g. refs/heads/trunk.
+default, use --default-ref refs/heads/trunk only if trunk is the trusted default.
+--remember optionally saves two commit IDs per checkout and branch in ~/.changeplane-reviews.
+Repeat the same command after fixes and on the next branch. Use fresh CI for each head.
+For a different PR without memory, omit --since. Never carry the old --ci file forward.
 --since takes the full previous head. It adds a comparison and keeps the full review.
 --ci takes a fresh, independent export. See docs/local-pr.md for the exact fields.
-No fetch, test execution, tracking or writes. No GitHub account or policy needed to start.
+No fetch, test execution or telemetry. No writes by default. No GitHub account or policy needed to start.
 Exit 0 for matching supplied evidence, 1 for review or a block, 2 for unavailable input.
 `;
 const fail = code => { throw new CollectionError(code); };
@@ -51,14 +55,16 @@ function nextAction(issues, tests) {
   return tests.length ? 'Review the suggested tests and verify the outcome independently.' : 'Verify the intended behavior independently before acceptance.';
 }
 
-export function checkLocal({ cwd='.', defaultRef, since, ciFile }) {
+export function checkLocal({ cwd='.', defaultRef, since, ciFile, remember=false }) {
+  if (typeof remember!=='boolean' || (remember && since!==undefined)) fail('LOCAL_USAGE');
   if (since !== undefined && !full(since)) fail('LOCAL_PRIOR_FORMAT');
-  const options = { cwd:resolve(cwd), defaultRef, parseConfig:parseData, localReview:true };
+  const options = { cwd:resolve(cwd), defaultRef, parseConfig:parseData, localReview:true, remember };
   const snapshot = readImpactSnapshot(options);
   const saved = ciFile === undefined ? null : readCI(ciFile);
   const { files, binding, policy } = snapshot;
   const impact = analyzeImpact(snapshot);
-  const previous = since === undefined ? null : { headSha:since, changes:changesSince(options.cwd, binding, since) };
+  const memory = remember ? reviewMemory(snapshot.checkout,binding) : null;
+  const previous = since === undefined ? memory?.previous ?? null : { headSha:since, changes:changesSince(options.cwd, binding, since) };
   const issues = new Set(impact.protectedFiles.map(f => f.reason));
   if (!policy) issues.add('NO_REPOSITORY_POLICY');
   if (!saved) issues.add('NO_CI_EXPORT');
@@ -79,14 +85,19 @@ export function checkLocal({ cwd='.', defaultRef, since, ciFile }) {
       ignored.push({ name:job.name, headSha:job.headSha });
       if (evaluated.evidence.some(e => e.name === job.name && e.status === 'MISSING')) issues.add('STALE_CHECK');
     }
-    if (readCI(ciFile).digest !== saved.digest) fail('EVIDENCE_CHANGED');
   }
-  verifyLocalRefs(options, binding);
-  if (saved && !fresh(saved.input.observedMs, Date.now())) fail('LOCAL_CI_EXPIRED');
+  const verify = () => {
+    if (saved && readCI(ciFile).digest !== saved.digest) fail('EVIDENCE_CHANGED');
+    verifyLocalRefs(options,binding,snapshot.checkout);
+    if (saved && !fresh(saved.input.observedMs,Date.now())) fail('LOCAL_CI_EXPIRED');
+  };
+  if (memory) memory.publish(verify);
+  else verify();
   const decision = issues.has('BLOCKED_PATH') || evaluated?.decision === 'BLOCKED' ? 'BLOCKED'
     : !evaluated || issues.size || impact.decision === 'REVIEW_REQUIRED' ? 'REVIEW_REQUIRED' : evaluated.decision;
   return {
     kind:'changeplane.local-pr', schemaVersion:1, decision, binding:impact.binding, files, previous,
+    ...(memory ? { memory:memory.state } : {}),
     protectedFiles:impact.protectedFiles, suggestedTests:impact.suggestedTests, criticalPaths:impact.criticalPaths,
     mapping:{decision:impact.decision, gaps:impact.gaps}, reasons:[...issues],
     findings:evaluated?.findings ?? [], ignored, requiredChecks:policy?.evidence.requiredChecks ?? [],
@@ -109,6 +120,13 @@ export function localText(report) {
     if (rows.length > 12) lines.push('  See --format json for the full list.');
   }
   const file = f => f.status + ' ' + (f.previousPath ? f.previousPath + ' → ' : '') + f.path;
+  if (report.memory) lines.push('Local comparison · '+({
+    FIRST_ON_BRANCH:'First check on this branch. Full review.',
+    SAME_HEAD:'Same commit. Evidence checked again.',
+    COMPARED:'Compared with the last local check on this branch.',
+    BASE_CHANGED:'Trusted base changed. Full review, no previous comparison.',
+    HISTORY_CHANGED:'Branch history changed. Full review, no previous comparison.',
+  })[report.memory]);
   if (report.previous) {
     lines.push('Since ' + report.previous.headSha + ' · ' + report.previous.changes.length + (report.previous.changes.length === 1 ? ' changed path' : ' changed paths'));
     list('Changed since previous review', report.previous.changes.map(file));
@@ -125,21 +143,35 @@ export function localText(report) {
   list('Findings', report.findings.map(f => f.code + ' · ' + f.path));
   if (report.reasons.length) lines.push(report.reasons.join(' · '));
   if (report.mapping.gaps.length) lines.push('Impact gaps · ' + report.mapping.gaps.join(' · '));
-  lines.push('After a fix, run check-local again with --since ' + report.binding.headSha, report.limitation);
+  if (report.memory) lines.push('After a fix or on a new branch, repeat check-local with --remember.');
+  else lines.push('Same PR after a fix · add --since '+report.binding.headSha,
+    'Next PR · check its branch without --since. Use --remember from the first check for optional local comparisons.');
+  if (report.ciDigest) lines.push('For every new commit, replace --ci with a fresh export for that head.');
+  lines.push(report.limitation);
   return lines.join('\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/gu,' ') + '\n';
 }
 
 export function localCommand(args,format) {
   if (args.length === 1 && args[0] === '--help') return process.stdout.write(localHelp);
-  const options = { cwd:'.', defaultRef:process.env.CHANGEPLANE_IMPACT_DEFAULT_REF };
+  const options = { cwd:'.' };
   if (format === 'compact') fail('LOCAL_USAGE');
   if (args[0] && !args[0].startsWith('-')) options.cwd = args.shift();
   while (args.length) {
-    const flag = args.shift(), value = args.shift();
+    const flag = args.shift();
+    if (flag==='--remember' && !options.remember) { options.remember=true; continue; }
+    const value = args.shift();
+    if (flag==='--default-ref' && !options.defaultRef) {
+      if (!/^refs\/(heads|remotes)\/[A-Za-z0-9][A-Za-z0-9._/-]{0,230}$/u.test(value ?? '')) fail('LOCAL_USAGE');
+      options.defaultRef=value;
+      continue;
+    }
     const key = flag === '--ci' ? 'ciFile' : flag === '--since' ? 'since' : null;
     if (!key || !value || value.startsWith('-') || Object.hasOwn(options,key)) fail('LOCAL_USAGE');
     options[key] = value;
   }
+  const trusted = process.env.CHANGEPLANE_IMPACT_DEFAULT_REF;
+  if (trusted && options.defaultRef && trusted!==options.defaultRef) fail('LOCAL_BASE_CONFLICT');
+  options.defaultRef ??= trusted;
   const report = checkLocal(options);
   process.stdout.write(format === 'text' ? localText(report) : JSON.stringify(report,null,2) + '\n');
   process.exitCode = report.decision === 'EVIDENCE_SATISFIED' ? 0 : 1;

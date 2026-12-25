@@ -1,6 +1,6 @@
 # ChangePlane documentation
 
-**[Check your own branch offline](local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. Recheck a fix with `--since` and the previous head SHA. No account or CI input is required to inspect paths.
+**[Check your own branch offline](local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. For another PR, switch branches and repeat without `--since`. To compare fixes locally, opt into `--remember` from the first check. No account or CI input is required to inspect paths.
 
 Start with your existing coding agent and obtain one useful PR assessment. You review policy and permissions; the agent consumes findings through CLI or MCP. Add coordination when several people or agents work in the same repository.
 

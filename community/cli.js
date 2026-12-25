@@ -9,7 +9,7 @@ import { parsePullRequestUrl } from '../src/lib/pr-workspace.js';
 
 const help = `ChangePlane Open Source ${COMMUNITY_VERSION}
 Usage:
-  changeplane check-local [PROJECT] [--since PREVIOUS_HEAD_SHA] [--ci FILE] [--format text|json]
+  changeplane check-local [PROJECT] [--remember | --since PREVIOUS_HEAD_SHA] [--default-ref REF] [--ci FILE] [--format text|json]
   changeplane repository OWNER/REPO [--issue NUMBER] [--format json|text]
   changeplane impact --git [BASE [HEAD]] [--traces SERVICE ENVIRONMENT RUNTIME_SHA FILE] [--format json|text]
   changeplane impact SERVICE ENVIRONMENT RUNTIME_SHA traces.json change.json
@@ -125,7 +125,7 @@ try {
     version: COMMUNITY_VERSION, sourceRevision: (await import('./setup.js')).setupRuntime().revision,
     capabilities: ['check-local', 'import-evidence', 'evidence-context', 'local-verify', 'offline-review', 'repository', 'rollout', 'impact', 'git-impact', 'outcome', 'runtime-review', 'policy-replay', 'signed-inventory', 'monitor', 'incident', 'rollback-drill', 'factory',
       'issue-lifecycle', 'verify-issue', 'inspect', 'native-feedback', 'doctor', 'init', 'onboard', 'watch-codex', 'pipeline', 'follow', 'human-review', 'isolated-review', 'mcp', 'team'],
-    nextAction: 'Start with onboard OWNER/REPO PR_NUMBER --format text. It checks setup and returns current PR evidence or a specific setup step. Model review is optional and separately enabled.',
+    nextAction: 'Start offline with check-local PROJECT --format text. For another PR use its branch and fresh evidence. For authorized GitHub reads use onboard OWNER/REPO PR_NUMBER --format text.',
   }, null, 2) + '\n');
   else if (command === 'check-local') {
     (await import('./check-local.js')).localCommand(args, format);

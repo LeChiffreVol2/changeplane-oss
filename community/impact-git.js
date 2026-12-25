@@ -30,21 +30,36 @@ export function localGit(cwd) {
   };
 }
 
-function revision(git, ref) {
+function refName(ref) {
   if (typeof ref !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,254}$/u.test(ref)
     || ref.includes('..') || ref.includes('//')) unavailable();
   let name = ref;
   if (ref !== 'HEAD' && !sha.test(ref) && !ref.startsWith('refs/')) {
     name = (ref.startsWith('origin/') ? 'refs/remotes/' : 'refs/heads/') + ref;
   }
+  return name;
+}
+
+function revision(git, ref) {
+  const name = refName(ref);
   const id = git(['rev-parse', '--verify', '--end-of-options', name + '^{commit}']).trim();
   if (!sha.test(id) || sha.test(ref) && ref !== id) unavailable();
   return id;
 }
 
-function revisions(git, { defaultRef, base, head = 'HEAD' }) {
+function revisions(git, { defaultRef, base, head = 'HEAD', localReview }) {
   const trustedRef = defaultRef ?? (git(['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/HEAD']).trim() || 'refs/heads/main');
   if (!/^refs\/(?:heads|remotes)\/.+/u.test(trustedRef)) unavailable();
+  if (localReview && base === undefined && head === 'HEAD') {
+    // Read both commits together at each checkpoint. --revs-only can silently
+    // omit a missing ref, so accept exactly two complete object IDs in order.
+    const pair = git(['rev-parse', '--revs-only', '--end-of-options',
+      refName(trustedRef) + '^{commit}', 'HEAD^{commit}']).split('\n');
+    if (pair.length !== 3 || pair[2] !== '' || !sha.test(pair[0]) || !sha.test(pair[1])) {
+      throw new CollectionError('LOCAL_BASE_UNAVAILABLE');
+    }
+    return { trustedTip:pair[0], baseSha:pair[0], headSha:pair[1] };
+  }
   const trustedTip = revision(git, trustedRef);
   const baseSha = base === undefined ? trustedTip : revision(git, base);
   const headSha = revision(git, head);
@@ -111,10 +126,19 @@ function sourceIndex(git, baseSha) {
   } catch { return null; }
 }
 
+function currentCheckout(cwd) {
+  const parts = localGit(cwd)(['rev-parse','--show-toplevel','--symbolic-full-name','HEAD']).replace(/\r?\n$/u,'').split(/\r?\n/u);
+  if (parts.length!==2 || !parts[0]) unavailable();
+  return { root:parts[0], branch:parts[1] };
+}
+
 export function readImpactSnapshot(options) {
-  let top;
+  let top, checkout;
   try {
-    top = localGit(options.cwd ?? process.cwd())(['rev-parse', '--show-toplevel']).replace(/\r?\n$/u, '');
+    if (options.remember) {
+      checkout = currentCheckout(options.cwd);
+      top = checkout.root;
+    } else top = localGit(options.cwd ?? process.cwd())(['rev-parse', '--show-toplevel']).replace(/\r?\n$/u, '');
   } catch (error) {
     if (options.localReview) throw new CollectionError('LOCAL_DIRECTORY_INVALID');
     throw error;
@@ -140,7 +164,7 @@ export function readImpactSnapshot(options) {
   if (current.headSha !== headSha || current.baseSha !== baseSha || current.trustedTip !== trustedTip) {
     throw new CollectionError('EVIDENCE_CHANGED');
   }
-  return { binding: { ...binding, mergeBase }, files, ...trusted, source };
+  return { binding: { ...binding, mergeBase }, files, ...trusted, source, ...(checkout ? {checkout} : {}) };
 }
 
 // A previous observation may add context, never narrow the full PR diff.
@@ -156,7 +180,11 @@ export function changesSince(cwd, binding, previous) {
   } catch { throw new CollectionError('LOCAL_PRIOR_INVALID'); }
 }
 
-export function verifyLocalRefs(options, binding) {
+export function verifyLocalRefs(options, binding, checkout) {
+  if (checkout) {
+    const latest=currentCheckout(options.cwd);
+    if (latest.root!==checkout.root || latest.branch!==checkout.branch) throw new CollectionError('EVIDENCE_CHANGED');
+  }
   const current = revisions(localGit(options.cwd), options);
   if (current.headSha !== binding.headSha || current.trustedTip !== binding.trustedTip) {
     throw new CollectionError('EVIDENCE_CHANGED');
