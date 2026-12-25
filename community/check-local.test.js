@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, renameSync, symlinkSync, rmSync, readdirSync } from 'node:fs';
+import { chmodSync, lstatSync, readFileSync, realpathSync, mkdtempSync, mkdirSync, writeFileSync, renameSync, symlinkSync, rmSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { checkLocal } from './check-local.js';
@@ -199,4 +199,123 @@ test('practice with fresh processes records two synthetic requests, reads receip
   assert.equal(readdirSync(join(root,'history')).length,4);
   writeFileSync(join(root,'sample-3/source/ledger.json'),'[]');
   assert.equal(call(3).status,2);
+});
+
+function fresh(home,project,...args) {
+  const r=spawnSync(process.execPath,[cli,'check-local',project,...args],{
+    cwd:home,env:{...env,HOME:realpathSync(home)},encoding:'utf8',timeout:15000 });
+  assert.ok([0,1,2].includes(r.status),r.stderr);
+  return {...JSON.parse(r.stdout||r.stderr),exit:r.status};
+}
+const posix={skip:process.platform==='win32'};
+
+test('separate PRs in fresh processes never inherit evidence, scope or the previous branch comparison',posix,t=>{
+  const f=repo(t), home=temp(t), store=join(home,'.changeplane-reviews');
+  const review=(...args)=>fresh(home,f.cwd,'--remember',...args);
+  const ci=['--ci',f.ciFile];
+  f.exportCI();
+  assert.equal(fresh(home,f.cwd,...ci).exit,0);
+  assert.deepEqual(readdirSync(home),[]);
+  assert.equal(review(...ci).memory,'FIRST_ON_BRANCH');
+  assert.equal(review().exit,1);
+  assert.equal(review(...ci).memory,'SAME_HEAD');
+  f.write('src/cart.js','export const price=2;');
+  const fixed=f.commit();
+  assert.equal(review(...ci).code,'LOCAL_REVISION_CHANGED');
+  f.exportCI({headSha:fixed},{headSha:fixed});
+  const again=fresh(home,join(f.cwd,'src'),'--remember',...ci);
+  assert.equal(again.previous.headSha,f.headSha);
+  assert.equal(again.memory,'COMPARED');
+  assert.equal(again.exit,0);
+  assert.equal(again.authority.acceptanceAuthorized,false);
+  assert.equal(again.authority.mergeAuthorized,false);
+  f.git('switch','-qc','payment','main');
+  f.write('src/payment.js','export const amount=9;');
+  const b=f.commit();
+  assert.equal(review(...ci).code,'LOCAL_REVISION_CHANGED');
+  assert.equal(fresh(home,f.cwd,'--since',fixed).code,'LOCAL_PRIOR_INVALID');
+  f.exportCI({headSha:b,plannedPaths:['src/payment.js']},{headSha:b});
+  const next=review(...ci);
+  assert.equal(next.exit,0);
+  assert.equal(next.memory,'FIRST_ON_BRANCH');
+  assert.equal(next.previous,null);
+  assert.deepEqual(next.files.map(v=>v.path),['src/payment.js']);
+  f.write('tests/cart.test.js','// must review');
+  f.commit();
+  assert.equal(review().protectedFiles.length,1);
+  f.write('src/payment.js','export const amount=7;');
+  f.commit();
+  const third=review();
+  assert.equal(third.previous.changes.length,1);
+  assert.equal(third.protectedFiles.length,1);
+  assert.equal(third.files.length,2);
+  assert.equal(f.git('status','--porcelain'),'');
+  assert.equal(readdirSync(store).length,2);
+  for(const name of readdirSync(store)){
+    assert.match(name,/^[a-f0-9]{64}$/);
+    const path=join(store,name);
+    assert.equal(lstatSync(path).mode&0o077,0);
+    assert.match(readFileSync(path,'utf8'),/^v1 [a-f0-9]{40} [a-f0-9]{40}$/);
+  }
+});
+
+test('an absorbed PR, rewritten history, detached HEAD and same-named branches in other clones use no stale delta',posix,t=>{
+  const f=repo(t,null),other=repo(t,null),home=temp(t);
+  const review=(target=f.cwd)=>fresh(home,target,'--remember');
+  assert.equal(review().memory,'FIRST_ON_BRANCH');
+  assert.equal(review(other.cwd).memory,'FIRST_ON_BRANCH');
+  f.git('branch','-f','main',f.headSha);
+  f.write('src/other.js','export const value=2;');f.commit();
+  const result=review();
+  assert.equal(result.memory,'BASE_CHANGED');
+  assert.equal(result.previous,null);
+  assert.equal(result.files.length,1);
+  assert.equal(fresh(home,f.cwd,'--since',f.headSha).code,'LOCAL_PRIOR_INVALID');
+  f.write('src/other.js','export const value=3;');
+  f.git('add','src/other.js');f.git('commit','--amend','--no-edit','-q');
+  assert.equal(review().memory,'HISTORY_CHANGED');
+  f.git('switch','--detach','-q');
+  assert.equal(review().code,'LOCAL_BRANCH_REQUIRED');
+  assert.equal(fresh(home,f.cwd).exit,1);
+});
+
+test('memory rejects open storage, symlinks, competing writers, corruption and writes in Git',posix,t=>{
+  const f=repo(t,null),home=temp(t),store=join(home,'.changeplane-reviews');
+  const review=()=>fresh(home,f.cwd,'--remember');
+  assert.equal(fresh(f.cwd,f.cwd,'--remember').code,'LOCAL_MEMORY_UNAVAILABLE');
+  assert.equal(f.git('status','--porcelain'),'');
+  assert.equal(review().exit,1);
+  const path=join(store,readdirSync(store)[0]);
+  const original=readFileSync(path);
+  mkdirSync(path+'.lock');
+  assert.equal(review().code,'LOCAL_REVIEW_BUSY');
+  assert.deepEqual(readFileSync(path),original);
+  rmSync(path+'.lock',{recursive:true});
+  chmodSync(store,0o755);
+  assert.equal(review().code,'LOCAL_MEMORY_UNAVAILABLE');
+  chmodSync(store,0o700);
+  writeFileSync(path,'partial');
+  assert.equal(review().code,'LOCAL_MEMORY_UNAVAILABLE');
+  renameSync(path,path+'.original');
+  symlinkSync(path+'.original',path);
+  assert.equal(review().code,'LOCAL_MEMORY_UNAVAILABLE');
+  assert.equal(readFileSync(path+'.original','utf8'),'partial');
+  assert.equal(fresh(home,f.cwd).exit,1);
+});
+
+test('trunk default is an explicit per-run choice, never a preference from the PR',posix,t=>{
+  const f=repo(t,null),home=temp(t);
+  f.git('branch','-m','main','trunk');
+  const check=(...args)=>fresh(home,f.cwd,...args);
+  assert.equal(check().code,'LOCAL_BASE_UNAVAILABLE');
+  const flags=['--remember','--default-ref','refs/heads/trunk'];
+  assert.equal(check(...flags).binding.baseSha,f.baseSha);
+  assert.equal(check('--remember').code,'LOCAL_BASE_UNAVAILABLE');
+  assert.equal(check(...flags,'--since',f.headSha).code,'LOCAL_USAGE');
+  assert.equal(check(...flags,'--remember').code,'LOCAL_USAGE');
+  assert.equal(check(...flags,...flags).code,'LOCAL_USAGE');
+  assert.equal(check('--default-ref','HEAD').exit,2);
+  const conflict=spawnSync(process.execPath,[cli,'check-local',f.cwd,...flags],{env:{...env,HOME:home,
+    CHANGEPLANE_IMPACT_DEFAULT_REF:'refs/heads/main'},encoding:'utf8'});
+  assert.equal(JSON.parse(conflict.stderr).code,'LOCAL_BASE_CONFLICT');
 });

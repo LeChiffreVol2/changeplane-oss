@@ -36,9 +36,21 @@ Keep this checkout separate from your project. Replace the path with your Git pr
 node bin/changeplane.js check-local "../my-project" --format text
 ```
 
-Start without CI or an account. Expect exit 1 when evidence is missing. Review the paths and suggested tests. Uncommitted edits are excluded. To see what changed after a fix, repeat with `--since` and the previous Head SHA. The full review still runs.
+Start without CI or an account. Expect exit 1 when evidence is missing. Review the paths and suggested tests. Uncommitted edits are excluded. For a fix on this PR only, use `--since` with the previous Head SHA.
 
 [Add independent CI or check a new commit](docs/local-pr.md) · [Practice two returns and reopen a receipt](docs/local-pr.md#practice-a-second-review)
+
+## Come back for the next PR
+
+For optional local comparisons on macOS or Linux, use this from the first check. Repeat it after a fix and on the next branch.
+
+```sh
+node bin/changeplane.js check-local "../my-project" --remember --format text
+```
+
+Only the last base and head IDs per checkout and branch are kept in `~/.changeplane-reviews`. Every check still reviews the full diff. **New PR?** Switch to its branch, omit `--since` and replace any `--ci` input with a fresh export. If trunk is your trusted default, add `--default-ref refs/heads/trunk` each time.
+
+[Install a reusable command offline](docs/community.md#install-the-command). In a fresh shell inside your project, use `"$HOME/changeplane-local/bin/changeplane" check-local . --remember --format text`. [How comparisons work](docs/local-pr.md#one-command-for-the-next-pr).
 
 ## More examples
 
@@ -129,7 +141,7 @@ node bin/changeplane.js runtime
 node bin/changeplane.js init OWNER/REPO --dry-run --format text
 ```
 
-Verify the runtime source revision `153c09af6f76bea8ecf5efc2fe7b7ff5ba8e29b9`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
+Verify the runtime source revision `3b9fce43fb238364167fd6745cc09ba16fea935a`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
 
 ## Reproducibility
 

@@ -2,7 +2,27 @@
 
 Start in a verified ChangePlane folder with Git and Node.js 22.18+ or 24. Keep the project you are reviewing in a separate folder. You can skip npm, authentication and GitHub Actions.
 
-## First review
+## One command for the next PR
+
+Check out each topic branch in your project. Keep the verified ChangePlane folder. On macOS or Linux, you can opt in to a local comparison from the first review. In the ChangePlane folder, replace the project path and repeat this command on every visit.
+
+```sh
+node bin/changeplane.js check-local "../my-project" --remember --format text
+```
+
+| When | What to do |
+| --- | --- |
+| First PR | Check **Head**, **Trusted base** and the full file list. Exit 1 is expected without CI. Only committed edits count. |
+| Fix on the same branch | Run the same command. It compares with the last check and keeps the entire branch in view. |
+| Different PR | Switch to its own branch. Repeat the command. Never copy the old `--since` or CI file. Use a fresh `--ci FILE` for the new commit if you use CI. |
+| Default branch is trunk | Add `--default-ref refs/heads/trunk` every time, only after confirming the default. No branch is selected by guessing. |
+| New shell after [offline installation](community.md#install-the-command) | From your project run `"$HOME/changeplane-local/bin/changeplane" check-local . --remember --format text`. No PATH change is required. |
+
+`--remember` keeps only the last reviewed base and head IDs in an owner-only file under `~/.changeplane-reviews`, keyed by a hash of the checkout path and branch. It stores no CI reports or decisions. Commit IDs may be sensitive. Remove the dedicated directory when no review is running to clear all comparisons. Without this flag the command never reads or saves these hints. No information is sent anywhere.
+
+A changed base or rewritten history starts a full review. A repeat on the same commit checks evidence again. Branch names do not identify GitHub PRs offline. For stacked changes or reused branch names, omit both `--remember` and `--since` to skip any comparison. A failed assessment (exit 2) cannot establish a reviewed result. If private storage is unavailable or an interrupted write left a lock, omit `--remember` and inspect the full diff. Use a named branch to resume comparisons.
+
+## First review without saving anything
 
 Switch your project to its topic branch and commit your work there. In the ChangePlane folder replace the example path with your project directory.
 
@@ -13,19 +33,19 @@ node bin/changeplane.js check-local "../my-project" --format text
 Read **Head** and **Trusted base** first. Check them against the PR you intended to review. The command compares committed HEAD with the common ancestor of the cached default branch. It reads policy and mapping from the cached default tip. It never fetches, executes project tests, or reads CI from your environment. Uncommitted and untracked changes are excluded. For offline use, choose a trusted local clone with the required Git history.
 
 - **No policy or CI yet?** Expect `REVIEW_REQUIRED` and exit 1. Inspect the file list and suggested tests. Run trusted tests separately in your own safe environment. You can repeat the check without setting up CI.
-- **Wrong default branch?** The default is cached `origin/HEAD`, falling back to `main`. For a repository you know uses trunk, prefix the command with `CHANGEPLANE_IMPACT_DEFAULT_REF=refs/heads/trunk`. Never select a topic branch as the policy source.
+- **Wrong default branch?** The default is cached `origin/HEAD`, falling back to `main`. For a repository you know uses trunk, add `--default-ref refs/heads/trunk`. The older `CHANGEPLANE_IMPACT_DEFAULT_REF` environment variable also works. If both are set, they must agree. Never select a topic branch as the policy source.
 - **No diff?** Check that you passed your project directory, have commits on the topic branch and have the common ancestor locally.
 - **Impact gaps?** Import hints and optional operation mappings can be incomplete even when required CI matches. Review all changed paths. A test suggestion does not mean it ran.
 
 ## Return after a fix
 
-Use the same command again in a new terminal. To see what changed since the first review, use the full 40-character Head from that review.
+For a manual comparison without `--remember`, use `--since` on that PR only. To see what changed since the first review, use the full 40-character Head from that review.
 
 ```sh
 node bin/changeplane.js check-local "../my-project" --since PREVIOUS_HEAD_SHA --format text
 ```
 
-This adds the intervening diff. It keeps all protected files in the full review. If a rebase removed that ancestor, omit `--since` and review the entire branch. The command saves no state. For a local command that works from other directories, follow [Install the command](community.md#install-the-command). In a new shell use the full path `"$HOME/changeplane-local/bin/changeplane"` or export `PATH="$HOME/changeplane-local/bin:$PATH"` again.
+This adds the intervening diff. It keeps all protected files in the full review. If a rebase removed that ancestor, omit `--since` and review the entire branch. This manual form saves no state. For the next PR omit `--since`, including when the previous fix is already in the base. For a local command that works from other directories, follow [Install the command](community.md#install-the-command). In a new shell use the full path `"$HOME/changeplane-local/bin/changeplane"` or export `PATH="$HOME/changeplane-local/bin:$PATH"` again.
 
 ## Bring independent CI
 
@@ -56,6 +76,12 @@ Use the current default tip and topic head. Each job retains its own original SH
 
 ```sh
 node bin/changeplane.js check-local "../my-project" --ci "../review/checks.json" --format text
+```
+
+After a fix, keep the same trusted project path and replace the CI export. This example assumes the first review also used `--remember`.
+
+```sh
+node bin/changeplane.js check-local "../my-project" --remember --ci "../review/new-head.json" --format text
 ```
 
 A matching file is still an unauthenticated snapshot. The command cannot prove that a producer included every rerun, that tests actually exercised the behavior or that the default branch cache is fresh. For a GitHub Actions export, the independent reader must verify repository identity and publisher, select the latest run and attempt per required workflow, then include its exact job and head. Never select an older successful attempt when a newer one is pending. Recheck the identities and state after collection. Use a secure channel for the file.
