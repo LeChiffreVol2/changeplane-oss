@@ -1,11 +1,12 @@
 // Offline inspection of a committed topic branch. Read the policy only from
 // the operator's cached default branch. Never run a command from the project.
 import { hash } from 'node:crypto';
+import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { assess } from './core.js';
 import { parseData, parseSourceData } from './evidence.js';
 import { boundedFile } from './evidence-cli.js';
-import { changesSince, readImpactSnapshot, verifyLocalRefs } from './impact-git.js';
+import { localGit, changesSince, readImpactSnapshot, verifyLocalRefs } from './impact-git.js';
 import { analyzeImpact, pathRule } from './impact.js';
 import { reviewMemory } from './review-memory.js';
 import { CollectionError } from './transport.js';
@@ -14,6 +15,8 @@ export const localHelp = `changeplane check-local [PROJECT] [--remember | --sinc
 Run from your project or pass its directory. Only committed changes in HEAD count.
 Compare with cached origin/HEAD, falling back to main. For a different trusted
 default, use --default-ref refs/heads/trunk only if trunk is the trusted default.
+--measure-pr NUMBER explicitly includes this PR in an enrolled local analytics session.
+Use the same PR number for every revision. See analytics --help.
 --remember optionally saves two commit IDs per checkout and branch in ~/.changeplane-reviews.
 Repeat the same command after fixes and on the next branch. Use fresh CI for each head.
 For a different PR without memory, omit --since. Never carry the old --ci file forward.
@@ -154,12 +157,17 @@ export function localText(report) {
 export function localCommand(args,format) {
   if (args.length === 1 && args[0] === '--help') return process.stdout.write(localHelp);
   const options = { cwd:'.' };
+  let pr;
   if (format === 'compact') fail('LOCAL_USAGE');
   if (args[0] && !args[0].startsWith('-')) options.cwd = args.shift();
   while (args.length) {
     const flag = args.shift();
     if (flag==='--remember' && !options.remember) { options.remember=true; continue; }
     const value = args.shift();
+    if (flag==='--measure-pr' && !pr && /^[1-9]\d{0,14}$/u.test(value ?? '')) {
+      pr = value;
+      continue;
+    }
     if (flag==='--default-ref' && !options.defaultRef) {
       if (!/^refs\/(heads|remotes)\/[A-Za-z0-9][A-Za-z0-9._/-]{0,230}$/u.test(value ?? '')) fail('LOCAL_USAGE');
       options.defaultRef=value;
@@ -175,4 +183,17 @@ export function localCommand(args,format) {
   const report = checkLocal(options);
   process.stdout.write(format === 'text' ? localText(report) : JSON.stringify(report,null,2) + '\n');
   process.exitCode = report.decision === 'EVIDENCE_SATISFIED' ? 0 : 1;
+  if (pr) return {pr,cwd:options.cwd,report};
+}
+
+// Worktrees with one Git common directory belong to the same local scope.
+// Neither paths nor repository names are inputs to the session tags.
+export function measurement({pr,cwd,report}) {
+  if (!report.files.length) throw new Error();
+  const git = localGit(resolve(cwd));
+  const path = git(['rev-parse','--path-format=absolute','--git-common-dir']).replace(/\r?\n$/u,'');
+  const info = statSync(path,{bigint:true});
+  if (!info.isDirectory() || !info.ino || git(['rev-parse','HEAD']).trim() !== report.binding.headSha) throw new Error();
+  return {mode:'local',scope:[info.dev,info.ino,info.birthtimeNs].join(':'),pr,head:report.binding.headSha,
+    finding:report.protectedFiles.length > 0 || report.findings.some(x => x.code !== 'EVIDENCE_PENDING')};
 }
