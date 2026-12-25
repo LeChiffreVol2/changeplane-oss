@@ -2,11 +2,11 @@
 
 **Keep GitHub. Let agents ship.**
 
-Verify what a change did, whether a person or a coding agent wrote it. Link a requirement to its pull requests, check CI for the right commit and reconcile the result against independent records.
+Check a pull request locally without GitHub Actions. See committed files and suggested tests. With independent records you can also verify the outcome even when CI passes.
 
 A checkout should save one order. CI passed and the service replied once. Did a retry save a second order?
 
-**[Compare both runs in your browser](https://changeplane-oss.vercel.app/)** · [Documentation](docs/README.md) · [Apache-2.0](LICENSE)
+**[Compare both runs in your browser](https://changeplane-oss.vercel.app/)** · [Check your own branch](#check-your-own-branch) · [Documentation](docs/README.md) · [Apache-2.0](LICENSE)
 
 ## Try it in one minute
 
@@ -26,17 +26,19 @@ The example runs the PR evaluator and checks three synthetic destination snapsho
 | 1 | `NO_SIGNAL_OBSERVED` | The reviewer checks whether the sample covers the intended behavior. |
 | Unknown | `INCOMPLETE` | The service owner supplies the missing destination records and reruns the check. |
 
+[Link directly to the duplicate order](https://changeplane-oss.vercel.app/guides/duplicate-orders/#duplicate) and reproduce just that result with `node examples/verify-retry.mjs --case duplicate`. For the other two cases use `--case fixed` or `--case ack`. Use the current Git checkout for these examples. Historical archives predate them.
+
 The example exits successfully when it finishes showing all three cases. For machine-readable output, add `--json`. The [example source](examples/verify-retry.mjs) reads synthetic records. To check your own data, follow the [local evidence guide](docs/source-evidence.md) with a reviewed contract, redacted records and independent totals.
 
 ## Check your own branch
 
-Keep this checkout separate from your project. Replace the path with your Git project on its topic branch.
+Keep this checkout separate from your project. Replace the path with your Git project on a topic branch with committed changes. ChangePlane uses cached origin/HEAD or falls back to main. **If your trusted default is trunk, add `--default-ref refs/heads/trunk` to every check below.** For a one-off check, run this without saving history. To compare a fix later, [start with --remember](#come-back-for-the-next-pr) instead.
 
 ```sh
 node bin/changeplane.js check-local "../my-project" --format text
 ```
 
-Start without CI or an account. Expect exit 1 when evidence is missing. Review the paths and suggested tests. Uncommitted edits are excluded. For a fix on this PR only, use `--since` with the previous Head SHA.
+Without CI, expect `REVIEW_REQUIRED` and exit 1. Review the paths and run trusted tests separately. This command does not run tests or verify a runtime outcome. Uncommitted edits are excluded. For a fix on this PR only, use `--since` with the previous Head SHA.
 
 [Add independent CI or check a new commit](docs/local-pr.md) · [Practice two returns and reopen a receipt](docs/local-pr.md#practice-a-second-review)
 
@@ -53,6 +55,16 @@ Only the last base and head IDs per checkout and branch are kept in `~/.changepl
 [Install a reusable command offline](docs/community.md#install-the-command). In a fresh shell inside your project, use `"$HOME/changeplane-local/bin/changeplane" check-local . --remember --format text`. [How comparisons work](docs/local-pr.md#one-command-for-the-next-pr).
 
 ## More examples
+
+| Reproduce a finding despite green synthetic CI | Run from the checkout |
+| --- | --- |
+| [Webhook delivery ID changed across retries](https://changeplane-oss.vercel.app/guides/webhook-retries/) | `node bin/changeplane.js import-evidence --example webhook --format text` |
+| [Worker missed the callback deadline](https://changeplane-oss.vercel.app/guides/callback-deadline/) | `node bin/changeplane.js import-evidence --example callback --format text` |
+| [Account sync saved duplicate messages](https://changeplane-oss.vercel.app/guides/account-sync/) | `node bin/changeplane.js import-evidence --example sync --format text` |
+
+Each command runs a failure, a correction and a missing-records case. To share a reproduction, use the public example link, the command and the public checkout revision from `git rev-parse HEAD` in **changeplane-oss**. Keep your project's SHAs, logs and exports private.
+
+Run all seven sample checks together.
 
 ```sh
 node bin/changeplane.js import-evidence --example --format text
@@ -141,7 +153,7 @@ node bin/changeplane.js runtime
 node bin/changeplane.js init OWNER/REPO --dry-run --format text
 ```
 
-Verify the runtime source revision `3b9fce43fb238364167fd6745cc09ba16fea935a`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
+Verify the runtime source revision `6d54ccc01cec06ad79a8ed4421c32a0a9484f1e6`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
 
 ## Reproducibility
 

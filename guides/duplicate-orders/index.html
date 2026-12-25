@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#083e41">
+  <link rel="canonical" href="https://changeplane-oss.vercel.app/guides/duplicate-orders/">
+  <meta name="description" content="A retry during checkout can create duplicate orders even when tests pass. Compare a second database write, one saved order and a reply with missing records.">
+  <meta property="og:title" content="Why a retry saved two orders after CI passed · ChangePlane">
+  <meta property="og:type" content="article">
+  <meta property="og:description" content="A retry during checkout can create duplicate orders even when tests pass. Compare a second database write, one saved order and a reply with missing records.">
+  <meta property="og:url" content="https://changeplane-oss.vercel.app/guides/duplicate-orders/">
+  <meta name="twitter:card" content="summary">
+  <title>Why a retry saved two orders after CI passed · ChangePlane</title>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; color:#102f2e; background:#f6f5ef; font:1rem/1.56 system-ui,sans-serif; overflow-wrap:anywhere }
+    a { color:inherit; text-underline-offset:4px }
+    a:hover { text-decoration-thickness:2px }
+    :focus-visible { outline:3px solid #ed9b46; outline-offset:4px }
+    header { background:#06383d; color:#fbfaf5; padding-bottom:5rem }
+    .wrap { width:min(90%,52rem); margin:auto }
+    nav,footer,.row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.45rem 1rem }
+    nav { padding:.65rem 0; border-bottom:1px solid #ffffff40 }
+    nav a,footer a { display:inline-flex; min-height:44px; align-items:center }
+    nav a:first-child { text-decoration:none; font-size:1.18rem; font-weight:680; letter-spacing:-.04em }
+    .mark { border:1px solid #7aafaa; color:#b5f0d3; padding:0 .32rem; margin-right:.5rem; line-height:1.3 }
+    h1,h2,p,pre { margin:0 }
+    h1 { margin:.6rem 0 .9rem; max-width:20ch; letter-spacing:-.045em; font-size:clamp(2rem,5vw,3.5rem); line-height:1.08 }
+    h2 { margin-top:2rem; font-size:1.5rem; letter-spacing:-.03em }
+    header p { font-size:1.08rem; max-width:64ch; color:#ebf3ec }
+    .eyebrow,.row code { color:#116657; font:650 .78rem/1.5 ui-monospace,monospace; letter-spacing:.04em; text-transform:uppercase }
+    header .eyebrow { padding-top:2.4rem; color:#b5f0d3 }
+    article { position:relative; margin-top:-3rem; padding:clamp(1.15rem,4vw,2rem); border-radius:8px; background:#fbfaf5; box-shadow:0 5px 22px #06383d12 }
+    article h2 { margin:0 0 .65rem; font-size:1.22rem }
+    .row { border-top:1px solid #cdd7d1; padding-top:1rem; margin-top:1rem; scroll-margin-top:1.25rem }
+    .row:target { border-color:#116657 }
+    .row code { font-size:.75rem }
+    .row:first-of-type code { color:#8e3d20 }
+    main p { color:#425955; margin-top:.4rem }
+    .links { display:flex; flex-wrap:wrap; gap:.5rem 1.4rem; color:#116657; margin:1rem 0 }
+    pre { background:#113333; color:#f7fbf6; border-radius:7px; white-space:pre-wrap; padding:1.2rem; user-select:all; font:normal .9rem/1.85 ui-monospace,monospace; margin:1rem 0 }
+    code { font-family:ui-monospace,monospace }
+    footer { margin-top:2rem; border-top:1px solid #cdd7d1; font-size:.92rem; padding:1rem 0 }
+  </style>
+</head>
+<body>
+  <header><div class="wrap">
+    <nav aria-label="Main"><a href="/"><span aria-hidden="true" class="mark">✓</span> ChangePlane</a><a href="https://github.com/LeChiffreVol2/changeplane-oss">GitHub ↗</a></nav>
+    <p class="eyebrow">Open source &nbsp; / &nbsp; Synthetic example</p>
+    <h1>Did a retry save two orders?</h1>
+    <p>The same request ran four times. The client received one reply. Look at the orders saved by the store before deciding whether the retry was safe.</p>
+  </div></header>
+  <main class="wrap">
+    <article aria-labelledby="reading">
+      <h2 id="reading">Three outcomes with the same passing CI</h2>
+      <div class="row" id="duplicate"><strong>2 orders saved</strong><code>INVESTIGATE</code></div><p>Two distinct order IDs map to the same request. Reconcile the duplicate with the service owner.</p>
+      <div class="row" id="fixed"><strong>1 order saved</strong><code>NO_SIGNAL_OBSERVED</code></div><p>The corrected sample has one order. Review sample coverage before accepting the fix.</p>
+      <div class="row" id="ack"><strong>Records missing</strong><code>INCOMPLETE</code></div><p>Only the reply is available. Obtain independent store records and totals before drawing a conclusion.</p>
+    </article>
+    <h2>Run it locally</h2>
+    <p>Use Git and Node.js 22.18+ or 24. Clone into a new folder. If you already have the current checkout, run just the last line there. No account, npm install or Actions run required.</p>
+    <p>This command isolates the duplicate. Omit --case duplicate to compare all three outcomes, or use --case fixed or --case ack.</p>
+    <pre><code>git clone --depth 1 https://github.com/LeChiffreVol2/changeplane-oss.git
+cd changeplane-oss
+node examples/verify-retry.mjs --case duplicate</code></pre>
+    <p>Exit 0 means the synthetic exercise finished. The decision applies only to the sample.</p>
+    <h2>What should I check in my service?</h2>
+    <p>Group attempts by the original request within the same account. Count distinct order IDs in an independent store snapshot after the retry window closes. An HTTP success alone cannot tell you how many writes occurred.</p>
+    <div class="links"><a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/docs/source-evidence.md#start-with-the-outcome">Check your own records</a><a href="/guides/local-pr/">Review your own branch</a></div>
+    <h2>Share the example</h2>
+    <p>Copy <a href="https://changeplane-oss.vercel.app/guides/duplicate-orders/#duplicate">this public guide link</a> and the command above. For an exact replay include the public ChangePlane revision from <code>git rev-parse HEAD</code> in the verified OSS checkout. Keep private paths, reports and commit IDs out of public posts.</p>
+    <footer><span>People accept delivery. GitHub controls merging.</span><a href="/">All examples</a></footer>
+  </main>
+</body>
+</html>

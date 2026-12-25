@@ -2,6 +2,8 @@
 
 Start with the [public Git checkout](../README.md#try-it-in-one-minute). Record `git rev-parse HEAD` to reproduce your checkout. The public distribution keeps the runtime's original source identifier in [SOURCE.json](../SOURCE.json). No access to the upstream project is required. The runtime inventory covers the shipped kit files and current guide material, excluding the inventory itself, static website and historical archives.
 
+The historical archives below predate the retry script and focused CLI examples. Use the current public Git checkout to reproduce the linked guides.
+
 ## Verify the download
 
 For an offline transfer, choose **one** row. The files share a name. Save the archive and its own checksum in a fresh directory. Match the digest against a release record you already trust before extracting.

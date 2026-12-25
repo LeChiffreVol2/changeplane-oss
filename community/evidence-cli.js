@@ -264,43 +264,82 @@ function readContext(path,pin) {
   return parseSourceData(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
 
-async function example(format) {
+// Only describe the synthetic webhook sender. Reconcile the uniform count
+// with the evaluator instead of inferring per-event behavior from an average.
+function webhookAttempts(data, checkResult) {
+  const fields=data.contract.mapping.attempts;
+  const counts=new Map();
+  for(const page of data.pages.filter(p=>p.index===1)) {
+    for(const stream of page.streams) {
+      for(const line of stream.attempts.split('\n').filter(Boolean)) {
+        const attempt=JSON.parse(line);
+        const key=JSON.stringify([attempt[fields.lane],attempt[fields.intent]]);
+        counts.set(key,(counts.get(key)??0)+1);
+      }
+    }
+  }
+  const [perEvent]=counts.values();
+  check(counts.size===checkResult.intents && perEvent>0 && new Set(counts.values()).size===1 &&
+    perEvent*counts.size===checkResult.attempts);
+  return {events:counts.size,totalAttempts:checkResult.attempts,attemptsPerEvent:perEvent,retriesPerEvent:perEvent-1};
+}
+
+async function example(format, focus) {
   const {sourceExample}=await import('./evidence-samples.js');
   const scenarios=[
     ['Retry','P','duplicate'],['Corrected retry','P','fixed'],['Acknowledgement only','P','ack'],
     ['Webhook identity','D','duplicate'],['Callback deadline','A','lateCallback'],
     ['Two pull requests','C','partialBad'],['Account sync','T','duplicate'],
   ];
+  const selection = new Map([['webhook','D'], ['callback','A'], ['sync','T']]);
   const items=[];
-  for(const [name,type,variant] of scenarios) {
+  const typeFilter=selection.get(focus);
+  check(focus===undefined || typeFilter);
+  const cases=scenarios.filter(([,type])=>!typeFilter || type===typeFilter);
+  if (typeFilter) cases.push(['Corrected sample',typeFilter,'fixed'],['Missing records',typeFilter,'ack']);
+  for(const [name,type,variant] of cases) {
     const data=await sourceExample(type,variant);
-    const result=inspectSource(data,await fingerprint(data.contract));
+    const pin=await fingerprint(data.contract);
+    const ci=typeFilter ? syntheticChecks(data,pin,data.contract.periods[1].endMs+100) : undefined;
+    const result=inspectSource(data,pin);
     const first=reviewEvidence(result).items[0];
+    const sender=focus==='webhook' ? webhookAttempts(data,result.checks[0]) : undefined;
     items.push({name,decision:result.decision,coverage:result.coverage,pr:first.pr,owner:first.owner,
-      signals:first.signals,gaps:first.gaps,next:first.actions.join(' ')});
+      signals:first.signals,gaps:first.gaps,next:first.actions.join(' '),ci,sender});
   }
   const limitation='Synthetic evidence only. People accept work. GitHub controls merging.';
-  process.stdout.write(format==='text'?['Check what reached the destination · Offline examples',...items.flatMap(c=>[
+  process.stdout.write(format==='text'?['Check what reached the destination · Offline examples',
+    ...(typeFilter?['Synthetic CI passed for the same commit in all three samples.']:[]),...items.flatMap(c=>[
     '',c.name+' · '+c.decision+' · '+c.coverage.covered+'/'+c.coverage.total+(c.coverage.total===1?' criterion':' criteria'),
+    ...(c.sender?['Per event · '+c.sender.attemptsPerEvent+' attempts including '+c.sender.retriesPerEvent+' retries']:[]),
+    ...c.signals,...c.gaps,
     'PR #'+c.pr+' · '+c.owner+' · '+c.next]),'',limitation,'Next, see docs/source-evidence.md for your own export.',''].join('\n')
     :JSON.stringify({kind:'changeplane.synthetic-examples',items,limitation})+'\n');
+}
+
+// Exercise the same exact-revision CI gate as an import. Only synthetic
+// scenarios use a fixture clock. Never accept operator data through this path.
+function syntheticChecks(input,pin,time) {
+  const fixture=parseSourceData(boundedFile(new URL('../examples/community/satisfied.json',import.meta.url)).toString('utf8'));
+  const {policy,...template}=fixture;
+  const {delivery:d,periods}=input.contract;
+  const context={version:1,observedMs:time,contractHash:pin,policy,repositoryId:d.repositoryId,
+    baseSha:d.baseSha,policySha:d.policySha,pulls:d.tasks.map(({pullRequest,mergeCommitSha,headSha})=>({
+      number:pullRequest,mergeCommitSha,ancestorOf:d.baseSha,
+      snapshot:{...template,baseSha:periods[0].revision,headSha,currentHeadSha:headSha,plannedPaths:['src/sort.js'],
+        checks:template.checks.map(c=>({...c,headSha}))},
+    }))};
+  const verified=verifyContext(input,pin,context,time);
+  check(template.checks.length===1 && template.checks[0].conclusion==='success','RUNTIME_CI_INVALID');
+  return {...verified,synthetic:true,conclusion:template.checks[0].conclusion,heads:d.tasks.map(task=>task.headSha)};
 }
 
 async function exampleReturns(format) {
   const {repeatExample}=await import('./evidence-samples.js');
   const {returnLines}=await import('./return-review.js');
-  const fixture=parseSourceData(boundedFile(new URL('../examples/community/satisfied.json',import.meta.url)).toString('utf8'));
-  const {policy,...template}=fixture;
   const {steps,report,review}=await repeatExample(async (input,time)=>{
-    const {delivery:d,periods}=input.contract;
     const pin=await fingerprint(input.contract);
-    const context={version:1,observedMs:time,contractHash:pin,policy,repositoryId:d.repositoryId,
-      baseSha:d.baseSha,policySha:d.policySha,pulls:d.tasks.map(({pullRequest,mergeCommitSha,headSha})=>({
-        number:pullRequest,mergeCommitSha,ancestorOf:d.baseSha,
-        snapshot:{...template,baseSha:periods[0].revision,headSha,currentHeadSha:headSha,plannedPaths:['src/sort.js'],
-          checks:template.checks.map(c=>({...c,headSha}))},
-      }))};
-    verifyContext(input,pin,context,time);
+    syntheticChecks(input,pin,time);
     return inspectSource(input,pin);
   });
   const limitation='Synthetic returns and CI only. No history saved. People accept work. GitHub controls merging.';
@@ -349,8 +388,8 @@ export async function runImport(args,format) {
     check(first && format!=='compact');
     if(first==='--example') {
       if(rest.length===1 && rest[0]==='returns') return await exampleReturns(format);
-      check(!rest.length);
-      await example(format);
+      check(rest.length<=1);
+      await example(format,rest[0]);
       return;
     }
     const roots=[resolve(first)];

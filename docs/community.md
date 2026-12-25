@@ -1,6 +1,6 @@
 # Open Source quickstart
 
-**[Check your own branch offline](local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. For another PR, switch branches and repeat without `--since`. To compare fixes locally, opt into `--remember` from the first check. No account or CI input is required to inspect paths.
+**[Check your own branch offline](local-pr.md)** from a separate trusted checkout. If your trusted default is trunk, add `--default-ref refs/heads/trunk` every time. For a one-off check use `node bin/changeplane.js check-local "../my-project" --format text`. Without CI expect exit 1. To compare fixes, add `--remember` from the first review on macOS or Linux. Repeat on a new branch with fresh evidence.
 
 Run `node bin/changeplane.js import-evidence --example --format text` for seven synthetic checks. Reviewers and coding agents can inspect the current PR revision, findings and next action. Run it locally without a ChangePlane account, model or GitHub Actions. It does not publish Guard checks. Start with your agent, or use the local commands below.
 
