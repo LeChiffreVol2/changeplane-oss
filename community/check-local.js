@@ -15,7 +15,7 @@ export const localHelp = `changeplane check-local [PROJECT] [--remember | --sinc
 Run from your project or pass its directory. Only committed changes in HEAD count.
 Compare with cached origin/HEAD, falling back to main. For a different trusted
 default, use --default-ref refs/heads/trunk only if trunk is the trusted default.
---measure-pr NUMBER explicitly includes this PR in an enrolled local analytics session.
+--measure-pr NUMBER explicitly includes this PR in an enrolled analytics session.
 Use the same PR number for every revision. See analytics --help.
 --remember optionally saves two commit IDs per checkout and branch in ~/.changeplane-reviews.
 Repeat the same command after fixes and on the next branch. Use fresh CI for each head.

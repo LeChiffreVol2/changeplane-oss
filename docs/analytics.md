@@ -1,10 +1,10 @@
 # Optional product analytics
 
-**Off by default.** The landing page runs without a tracking script. The CLI has no analytics endpoint, upload, background job or account requirement. You can use every check without participating. Only run these commands yourself, in a trusted terminal with a private home on macOS or Linux. Keep this feature out of shared accounts, agents, CI and shell startup files.
+**Off by default.** The landing page runs without a tracking script. The CLI only contacts the OSS study after a separate choice to share. No daemon or account is required. You can use every check without participating. Only run these commands yourself, in a trusted terminal with a private home on macOS or Linux. Keep this feature out of shared accounts, agents, CI and shell startup files.
 
 ## Choose what to record
 
-The purpose is to learn how people find ChangePlane, start using it, return and judge a finding. Starting creates a 30-day local session. Recording a check needs a flag each time. Exporting requires separate consent. No command here sends the report anywhere.
+The purpose is to learn how people find ChangePlane, start using it, return and judge a finding. A local session lasts 30 days. Each measured check needs a flag. The local commands below never send your data. A separate time-limited study offers automatic delivery.
 
 From the checkout, review the choices first.
 
@@ -13,7 +13,7 @@ node bin/changeplane.js analytics --help
 node bin/changeplane.js analytics status
 ```
 
-If you found the project through its website and used a Git clone, you can choose to start with the following command. Substitute your actual answers. Use `owner` for project maintainers and `synthetic` for practice. Only `external` sessions enter the summary.
+If you found the project through its website and used a Git clone, you can choose to start with the following command. Substitute your actual answers. Use `owner` for project maintainers and `synthetic` for practice. Only `external` sessions enter the summary. This example is local only.
 
 ```sh
 node bin/changeplane.js analytics start external website clone --consent
@@ -37,7 +37,27 @@ For the next PR, switch branches and replace 17 with its number. Local numbers a
 
 A measured check can print a short question to standard error. Run `node bin/changeplane.js analytics useful yes CODE` or `node bin/changeplane.js analytics next no CODE`, replacing CODE with that question's code and choosing `yes` or `no`. Answer before the next measured check. Each question applies only to that result. Skipping a question has no effect on verification. The ordinary PR report can contain project details. Keep it private.
 
-## Preview, export and stop
+## Optional automatic delivery for OSS research
+
+The **local-only** choice above remains available. Earlier consent never carries over. To take part remotely, start a **new** external session instead. The study runs from December 26, 2026 at 00:00 UTC until January 25, 2027 at 00:00 UTC, even for late joiners. Read these details before you decide.
+
+- The CLI first checks a fixed permission file at `changeplane-oss.vercel.app`. Only the exact approved study can send to `changeplane-oss-consent.vercel.app/api/participate` over HTTPS. Vercel processes network metadata including IP, time and headers and may retain operational or security logs. See [Vercel privacy](https://vercel.com/legal/privacy-policy). The application does not record IP addresses, raw requests or user agents. Participation is pseudonymous.
+- Enrollment, a newly declared method, progress from explicitly selected checks and answers automatically send the latest seven choices and flags in the table above. No manual file transfer. An update also contains a fixed study name and a random private capability to update or withdraw that session. Keep it secret. No GitHub token, local key, report ID, project name, code, diff, path, SHA, PR number, question code or free text is sent. The website has no tracking script.
+- A separate US private store holds encrypted snapshots keyed by a server-generated pseudonym. It keeps only the latest state per session for each of three reporting windows, based on receipt time. There are at most 64 places including withdrawn sessions. Daily processing computes restricted summaries at days 7, 14 and 30. The operator sees thresholded results. An operator controlling the service and its keys could access the underlying data. These reports measure participating sessions only.
+- At close the next successful daily run discards session records and retains the aggregate for about 30 days. If cleanup cannot run, the store also has an expiry set for around two to three days after close. Provider retention, outages, backups and copies may differ. This is an OSS research study with no link to billing, Business, PR decisions or access rights.
+
+If you accept these terms, choose your actual channel and acquisition method. Only the following enrollment form turns on sending.
+
+```sh
+node bin/changeplane.js analytics start external website clone --share --consent
+```
+
+Use the same measurement flags and answer commands above. Ordinary reviews, status and preview stay offline. `analytics preview` shows the shareable choices without the private capability. Export is disabled in this mode. Check `analytics status` for confirmation. A network failure does not affect the assessment. An unconfirmed snapshot may have arrived. The next selected update sends the latest state. For an unchanged pending snapshot, retry on a selected check or run `analytics retry --consent` after one minute and again after ten minutes. There are at most three attempts per state. The CLI never retries in the background.
+
+**To withdraw before close**, run `node bin/changeplane.js analytics withdraw --consent`. This stops local measurement first and sends only the study name, deletion capability and a deletion marker. The service removes the session from retained summaries and keeps a pseudonymous deletion marker to reject replay until close. If the response is unconfirmed, repeat the same command when online. Only the revocation receipt remains locally until success, local deletion or expiry on access. The separate `analytics stop` command immediately deletes local files only. It destroys your ability to withdraw remotely. After final aggregation individual removal is no longer possible.
+
+## Local sessions only — preview, export and stop
+
 
 ```sh
 node bin/changeplane.js analytics preview

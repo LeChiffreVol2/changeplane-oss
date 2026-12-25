@@ -47,7 +47,7 @@ Usage:
   changeplane inspect-gitlab GROUP/PROJECT MR_NUMBER
   changeplane --version
   changeplane runtime
-  changeplane analytics --help   Optional local session. No automatic collection or uploads.
+  changeplane analytics --help   Off by default. Remote sharing requires separate consent.
 
 From a source checkout: node bin/changeplane.js COMMAND
 Existing node community/cli.js commands remain supported.
@@ -116,13 +116,13 @@ async function beginMeasurement() {
   try {
     const {ticket,record} = await import('./analytics.js');
     const id = ticket();
-    return input => process.stderr.write(record(id,input));
+    return async input => process.stderr.write(await record(id,input));
   } catch { return null; }
 }
-function measureSafely(save, input) {
+async function measureSafely(save, input) {
   try {
     if (!save) throw new Error();
-    save(input());
+    await save(input());
   } catch {
     process.stderr.write('Analytics skipped. Check consent, acquisition, scope and storage with analytics status. Assessment unchanged.\n');
   }
@@ -147,13 +147,13 @@ try {
     nextAction: 'Start offline with check-local PROJECT --format text. For another PR use its branch and fresh evidence. For authorized GitHub reads use onboard OWNER/REPO PR_NUMBER --format text.',
   }, null, 2) + '\n');
   else if (command === 'analytics' && index === -1) {
-    (await import('./analytics.js')).analyticsCommand(args);
+    await (await import('./analytics.js')).analyticsCommand(args);
   } else if (command === 'check-local') {
     const enabled = args.includes('--measure-pr');
     const save = enabled ? await beginMeasurement() : null;
     const local = await import('./check-local.js');
     const result = local.localCommand(args, format);
-    if (enabled && result?.pr) measureSafely(save,() => local.measurement(result));
+    if (enabled && result?.pr) await measureSafely(save,() => local.measurement(result));
   } else if (command === 'evaluate' && args.length === 1 && args[0] === '--help') {
     process.stdout.write(`changeplane evaluate SNAPSHOT.json [--format json|text|compact]
 Replay a saved ChangePlane snapshot. This does not refresh the PR or consult Git.
@@ -163,7 +163,7 @@ Exit 0 for matching evidence, 1 for findings, 2 for unavailable input.
 `);
   } else if (command === 'inspect' && args.length === 1 && args[0] === '--help') {
     process.stdout.write(`changeplane inspect OWNER/REPO PR_NUMBER [--with-feedback] [--format text|json|compact]
-Add --measure for a previously enrolled local analytics session. No extra GitHub requests.
+Add --measure for a previously enrolled analytics session. No extra GitHub requests.
 Reads GitHub. For offline work use check-local PROJECT --format text or evaluate SNAPSHOT.json.
 `);
   } else if (command === 'factory') {
@@ -472,7 +472,7 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
         try { report = await wait({ ...options, waitSeconds, signal: controller.signal }); }
         finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
       }
-      if (measure) measureSafely(save,() => {
+      if (measure) await measureSafely(save,() => {
         const observed = report.observation, binding = report.handback?.binding;
         if (observed?.source !== 'github-api' || observed.identity?.forge !== 'github'
           || observed.pullRequest !== options.number || !binding?.identity

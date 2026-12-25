@@ -56,7 +56,7 @@ Only the last base and head IDs per checkout and branch are kept in `~/.changepl
 
 ## Optional analytics
 
-Analytics is off by default. You can keep a private 30-day record of how you found ChangePlane, the PRs you choose to count and whether a finding helped. No automatic uploads. Run `node bin/changeplane.js analytics --help` and [review what stays local, what you can export and how to delete it](docs/analytics.md).
+Analytics is off by default. You can keep a private 30-day record of how you found ChangePlane, the PRs you choose to count and whether a finding helped. For the optional OSS study, a new external session with both `--share` and `--consent` sends selected progress automatically without code, project names or PR numbers. Run `node bin/changeplane.js analytics --help` and [review what stays local, what Vercel processes and how to withdraw](docs/analytics.md).
 
 ## More examples
 
@@ -157,7 +157,7 @@ node bin/changeplane.js runtime
 node bin/changeplane.js init OWNER/REPO --dry-run --format text
 ```
 
-Verify the runtime source revision `cd2727d3bd4f6af430065a0e88ede723346cc482`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
+Verify the runtime source revision `6e04ec6a0e7e824abc2b9618c2f7e61ac4538f9d`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
 
 ## Reproducibility
 
