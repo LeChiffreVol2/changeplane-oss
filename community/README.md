@@ -1,5 +1,7 @@
 # ChangePlane public runtime
 
+**[Check your own branch offline](../docs/local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. Recheck a fix with `--since` and the previous head SHA. No account or CI input is required to inspect paths.
+
 Check what a change actually did with `node bin/changeplane.js import-evidence --example --format text`. Then follow one issue from accepted criteria to PRs and destination evidence. Start with the [consumer skill](../skills/changeplane/SKILL.md) and [repository lifecycle guide](../docs/repository-lifecycle.md). The CLI, public Action and MCP servers use Node built-ins; they share the deterministic evaluator with the managed runtime.
 
 ## Check a retry before connecting

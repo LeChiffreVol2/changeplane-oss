@@ -28,6 +28,18 @@ The example runs the PR evaluator and checks three synthetic destination snapsho
 
 The example exits successfully when it finishes showing all three cases. For machine-readable output, add `--json`. The [example source](examples/verify-retry.mjs) reads synthetic records. To check your own data, follow the [local evidence guide](docs/source-evidence.md) with a reviewed contract, redacted records and independent totals.
 
+## Check your own branch
+
+Keep this checkout separate from your project. Replace the path with your Git project on its topic branch.
+
+```sh
+node bin/changeplane.js check-local "../my-project" --format text
+```
+
+Start without CI or an account. Expect exit 1 when evidence is missing. Review the paths and suggested tests. Uncommitted edits are excluded. To see what changed after a fix, repeat with `--since` and the previous Head SHA. The full review still runs.
+
+[Add independent CI or check a new commit](docs/local-pr.md) · [Practice two returns and reopen a receipt](docs/local-pr.md#practice-a-second-review)
+
 ## More examples
 
 ```sh
@@ -49,6 +61,8 @@ Read the [contract and context guide](docs/source-evidence.md) before using a re
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## Check a saved PR
+
+These examples replay saved values. They cannot detect a new commit. Use [check-local](docs/local-pr.md) to compare a Git checkout with fresh evidence.
 
 ```sh
 node bin/changeplane.js runtime
@@ -115,7 +129,7 @@ node bin/changeplane.js runtime
 node bin/changeplane.js init OWNER/REPO --dry-run --format text
 ```
 
-Verify the runtime source revision `e1c442378c62999b2caab8bc478136300e3bfd6b`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
+Verify the runtime source revision `153c09af6f76bea8ecf5efc2fe7b7ff5ba8e29b9`. This identifies the packaged evaluator. The public Git commit identifies this distribution. Use the separate Action SHA shown above for workflows. Select the job with its owner and follow the [setup guide](docs/community.md). Review any configuration in a PR. Leave optional Team coordination off unless you have separately verified access to the observer.
 
 ## Reproducibility
 

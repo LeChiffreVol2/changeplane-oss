@@ -216,11 +216,15 @@ function textReview(t) {
 
 export function textEvidence(r) {
   const lines=[r.decision];
-  if(r.context) lines.push(r.context.pullRequests+' PRs checked against pinned local CI · No live lookup · Human acceptance pending');
+  if(r.context) lines.push(r.context.pullRequests+(r.context.pullRequests===1?' PR':' PRs')+' checked against pinned local CI · No live lookup · Human acceptance pending');
   for(const t of r.targets??[r]) {
     const n=t.counters[1];
-    lines.push('Issue #'+t.issue+' · '+t.revision+' · '+t.coverage.covered+'/'+t.coverage.total+' criteria',
+    lines.push('Issue #'+t.issue+' · '+t.revision+' · '+t.coverage.covered+'/'+t.coverage.total+(t.coverage.total===1?' criterion':' criteria'),
       'Read '+n.rows+' rows · missing '+n.missing+' · dropped '+n.dropped+' · unconfirmed '+n.unconfirmed,
+      ...t.checks.flatMap((c,i)=>Number.isSafeInteger(c.intents) ?
+        ['['+(i+1)+'] PR #'+c.pr+' · Intents '+c.intents+' · Attempts '+(c.attempts??'unknown')+
+          ' · Acknowledged '+(c.acknowledged??'unknown')+' · Results '+(c.results??'unknown')+
+          (c.gaps.length?' · Incomplete sample':'')] : []),
       ...(t.review?textReview(t):t.checks.map(c=>'PR #'+c.pr+' · criterion '+c.criterion+' · '+c.owner+' · '+([...c.signals,...c.gaps].join(', ')||'observed'))));
   }
   if(r.snapshot) lines.push('Snapshot '+r.snapshot.identity,'Manifest '+r.snapshot.pin);

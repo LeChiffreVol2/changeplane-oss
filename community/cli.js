@@ -9,6 +9,7 @@ import { parsePullRequestUrl } from '../src/lib/pr-workspace.js';
 
 const help = `ChangePlane Open Source ${COMMUNITY_VERSION}
 Usage:
+  changeplane check-local [PROJECT] [--since PREVIOUS_HEAD_SHA] [--ci FILE] [--format text|json]
   changeplane repository OWNER/REPO [--issue NUMBER] [--format json|text]
   changeplane impact --git [BASE [HEAD]] [--traces SERVICE ENVIRONMENT RUNTIME_SHA FILE] [--format json|text]
   changeplane impact SERVICE ENVIRONMENT RUNTIME_SHA traces.json change.json
@@ -49,7 +50,8 @@ Usage:
 
 From a source checkout: node bin/changeplane.js COMMAND
 Existing node community/cli.js commands remain supported.
-Start with doctor, then init --help to prepare one reviewed configuration PR.
+Start offline with check-local PROJECT --format text. For a saved file, see evaluate --help.
+For GitHub, start with doctor, then init --help to prepare one reviewed configuration PR.
 Doctor checks prerequisites, not current PR evidence. Exit 1 means setup is needed.
 Inspect --wait accepts 1–60 seconds, waits only for pending CI and stops on findings,
 revision changes, timeout or provider failure. Ctrl-C cancels without an assessment.
@@ -121,11 +123,24 @@ try {
   else if (command === '--version' && args.length === 0) process.stdout.write(`${COMMUNITY_VERSION}\n`);
   else if (command === 'runtime' && args.length === 0) process.stdout.write(JSON.stringify({
     version: COMMUNITY_VERSION, sourceRevision: (await import('./setup.js')).setupRuntime().revision,
-    capabilities: ['import-evidence', 'evidence-context', 'local-verify', 'offline-review', 'repository', 'rollout', 'impact', 'git-impact', 'outcome', 'runtime-review', 'policy-replay', 'signed-inventory', 'monitor', 'incident', 'rollback-drill', 'factory',
+    capabilities: ['check-local', 'import-evidence', 'evidence-context', 'local-verify', 'offline-review', 'repository', 'rollout', 'impact', 'git-impact', 'outcome', 'runtime-review', 'policy-replay', 'signed-inventory', 'monitor', 'incident', 'rollback-drill', 'factory',
       'issue-lifecycle', 'verify-issue', 'inspect', 'native-feedback', 'doctor', 'init', 'onboard', 'watch-codex', 'pipeline', 'follow', 'human-review', 'isolated-review', 'mcp', 'team'],
     nextAction: 'Start with onboard OWNER/REPO PR_NUMBER --format text. It checks setup and returns current PR evidence or a specific setup step. Model review is optional and separately enabled.',
   }, null, 2) + '\n');
-  else if (command === 'factory') {
+  else if (command === 'check-local') {
+    (await import('./check-local.js')).localCommand(args, format);
+  } else if (command === 'evaluate' && args.length === 1 && args[0] === '--help') {
+    process.stdout.write(`changeplane evaluate SNAPSHOT.json [--format json|text|compact]
+Replay a saved ChangePlane snapshot. This does not refresh the PR or consult Git.
+See examples/community/satisfied.json for schema 1. Raw GitHub API responses are unsupported.
+To check your own branch, run check-local PROJECT --format text. See docs/local-pr.md.
+Exit 0 for matching evidence, 1 for findings, 2 for unavailable input.
+`);
+  } else if (command === 'inspect' && args.length === 1 && args[0] === '--help') {
+    process.stdout.write(`changeplane inspect OWNER/REPO PR_NUMBER [--with-feedback] [--format text|json|compact]
+Reads GitHub. For offline work use check-local PROJECT --format text or evaluate SNAPSHOT.json.
+`);
+  } else if (command === 'factory') {
     if (args.length === 1 && args[0] === '--help') {
       process.stdout.write('changeplane factory DIR [--notify TASK] [--format json|text]\nchangeplane factory --self-test [--seed UINT32] [--format json|text]\nInspect pinned local evidence or exercise synthetic Retry controls offline. Only --notify may contact an existing client. See docs/factory-local.md.\n');
       process.stdout.write('changeplane factory --pilot-report FILE [--pin SHA256] [--format json|text]\nchangeplane factory --pilot-time FILE --pin SHA256 CASE_KEY PERSON CATEGORY\nCompare human workload, rework and escaped defects locally. See docs/automated-verification.md.\n');
@@ -334,13 +349,21 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
   } else {
     let report;
     if (command === 'evaluate' && args.length === 1) {
-      const stat = statSync(args[0]);
-      if (!stat.isFile() || stat.size > 1_000_000) throw new Error('INPUT_LIMIT');
-      let snapshot;
-      try { snapshot = JSON.parse(readFileSync(args[0], 'utf8')); }
-      catch { throw new Error('INPUT_INVALID'); }
+      const { boundedFile } = await import('./evidence-cli.js');
+      const { parseData } = await import('./evidence.js');
+      const snapshot = parseData(new TextDecoder('utf-8', { fatal:true }).decode(boundedFile(args[0], 1_000_000)));
       report = { ...(snapshot.schemaVersion === 2 ? (await import('./observation.js')).assessObservation(snapshot) : assess(snapshot)),
         observation: { source: 'provided-snapshot', authenticated: false } };
+      if (snapshot.schemaVersion === 1) {
+        const ignored = snapshot.checks.filter(job => job.headSha !== snapshot.headSha)
+          .map(({ name, headSha }) => ({ name, headSha }));
+        if (ignored.length) {
+          report.observation.ignoredChecks = ignored;
+          if (report.findings.some(f => f.code === 'EVIDENCE_MISSING')) {
+            report.nextAction = 'Obtain the required check for the assessed revision. Do not reuse a result from another head.';
+          }
+        }
+      }
     } else if (['inspect', 'pipeline', 'follow', 'onboard'].includes(command)) {
       const { inspectPipeline, REVIEW_BYTES } = await import('./pipeline.js');
       const { inspectPullRequest, waitForPullRequest } = await import('./github.js');
@@ -427,6 +450,7 @@ Map operator-declared changed paths and operations to sampled calls. See docs/ru
   // Never print filesystem paths, provider bodies, tokens or arbitrary exception text.
   const setup = ['init', 'doctor', 'onboard'].includes(command);
   const report = setup ? (await import('./setup.js')).setupFailure(error) : unavailable(error);
+  if (command === 'evaluate') report.message = 'No assessment was made. Use a saved ChangePlane JSON file like examples/community/satisfied.json. For a Git directory use check-local PROJECT --format text.';
   process.stderr.write(formatReport(report, format === 'text' || (format === 'compact' && !setup) ? format : 'json'));
   process.exitCode = 2;
 }

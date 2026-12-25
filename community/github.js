@@ -73,7 +73,17 @@ function target(pr, repo, defaultBranch) {
     sourceRepository: pr.head.repo.full_name, sourceRepositoryId: pr.head.repo.id, repositoryId: pr.base.repo.id, changeId: pr.id };
 }
 
-export async function inspectPullRequest({ repository, number, token, plannedPaths, signal, includeFeedback = false, includeReviewContext = false, read = githubReader(token, fetch, signal) }) {
+export async function inspectPullRequest({ repository, number, token, plannedPaths, signal, includeFeedback = false, includeReviewContext = false,
+  includeLocalCI = false, read = githubReader(token, fetch, signal) }) {
+  // Explicit export for a trusted collector already doing this inspection.
+  // Never derive intended scope from the PR or perform an additional read.
+  const observedMs = Date.now();
+  if (typeof includeLocalCI !== 'boolean' || includeLocalCI && (
+    !Array.isArray(plannedPaths) || !plannedPaths.length || plannedPaths.length > 3000
+    || plannedPaths.some(path => typeof path !== 'string' || !path.trim() || path.length > 300))) {
+    throw new CollectionError('INPUT_INVALID');
+  }
+  if (includeLocalCI) plannedPaths = [...plannedPaths];
   if (typeof includeFeedback !== 'boolean') throw new CollectionError('INPUT_INVALID');
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/u.test(repository)
     || !positive(number)) throw new Error('TARGET_INVALID: use owner/repository and a positive pull request number.');
@@ -185,6 +195,9 @@ export async function inspectPullRequest({ repository, number, token, plannedPat
     || finalPr.number !== number || canonical(target(finalPr, repository, repo.default_branch)) !== canonical(initial)) {
     throw new Error('REVISION_CHANGED: the PR or trusted default branch changed; reassess.');
   }
+  if (includeLocalCI && (initial.baseSha !== base.sha || Date.now() - observedMs > 300000 || Date.now() < observedMs)) {
+    throw new CollectionError('EVIDENCE_CHANGED');
+  }
   const ci = assess({ schemaVersion: 1, baseSha: base.sha, headSha: initial.headSha,
     currentHeadSha: finalPr.head.sha, policy, files, checks: second.checks, ...(plannedPaths ? { plannedPaths } : {}) });
   const attention = feedback && (feedback.references.length > 0 || feedback.previousReferences.length > 0);
@@ -202,7 +215,10 @@ export async function inspectPullRequest({ repository, number, token, plannedPat
   const binding = { ...report.handback.binding, identity, policyRevision: base.sha, targetRevision: initial.baseSha,
     observationDigest: createHash('sha256').update(canonical({ identity, initial, policyDigest: report.policyDigest,
       inputDigest: report.inputDigest, executions: second.identities, ...(feedback ? { feedbackDigest: feedback.digest } : {}) })).digest('hex') };
-  return { ...report, ...(includeReviewContext ? { reviewContext: { mergeBase, files: reviewFiles, humanReviews } } : {}),
+  return { ...report,
+    ...(includeLocalCI ? { localCI: { baseSha:base.sha, headSha:initial.headSha, observedMs,
+      plannedPaths:[...plannedPaths], checks:second.checks } } : {}),
+    ...(includeReviewContext ? { reviewContext: { mergeBase, files: reviewFiles, humanReviews } } : {}),
     handback: { ...report.handback, binding, executions: second.identities, findings: report.findings, nextAction: report.nextActionCode,
       ...(feedback ? { feedback } : {}) },
     observation: { source: 'github-api', identity, repository, pullRequest: number,

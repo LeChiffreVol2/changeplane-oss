@@ -1,5 +1,7 @@
 # Open Source quickstart
 
+**[Check your own branch offline](local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. Recheck a fix with `--since` and the previous head SHA. No account or CI input is required to inspect paths.
+
 Run `node bin/changeplane.js import-evidence --example --format text` for seven synthetic checks. Reviewers and coding agents can inspect the current PR revision, findings and next action. Run it locally without a ChangePlane account, model or GitHub Actions. It does not publish Guard checks. Start with your agent, or use the local commands below.
 
 Choose **Individual** for read-only PR/CI assessment. If you run several agents yourself, enable optional parallel coordination; **Teams** starts with coordination selected. Both use the same repository engine and support personal and organization repositories with appropriate permissions. The usage choice does not identify the repository owner or grant access.
@@ -96,7 +98,7 @@ npm install --global --prefix "$HOME/changeplane-local" --offline --ignore-scrip
 "$HOME/changeplane-local/bin/changeplane" runtime
 ```
 
-For the current shell, add the prefix's `bin` directory to PATH. Use a fresh prefix on upgrade. To remove the link run `npm uninstall --global --prefix "$HOME/changeplane-local" --offline --ignore-scripts --no-audit --no-fund changeplane-community`. Preserve active sessions before removing the local checkout.
+In each new shell use the full command path above or run `export PATH="$HOME/changeplane-local/bin:$PATH"`. Use a fresh prefix on upgrade. To remove the link run `npm uninstall --global --prefix "$HOME/changeplane-local" --offline --ignore-scripts --no-audit --no-fund changeplane-community`. Preserve active sessions before removing the local checkout.
 
 ### Choosing a release
 

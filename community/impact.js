@@ -161,7 +161,10 @@ function savedChecks(ci, policy, binding, files) {
 }
 
 export function inspectGitImpact(options = {}) {
-  const { binding, files, policy, mapping, source } = readImpactSnapshot(options);
+  return analyzeImpact(readImpactSnapshot(options), options);
+}
+
+export function analyzeImpact({ binding, files, policy, mapping, source }, options = {}) {
   const { operations, protectedPaths, criticalPaths } = trustedRules(policy, mapping);
   const ci = savedChecks(options.ci, policy, binding, files);
   const changed = new Set(files.flatMap(file => file.previousPath ? [file.previousPath, file.path] : [file.path]));

@@ -1,5 +1,7 @@
 # Check one issue from local exports
 
+**[Check your own branch offline](local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. Recheck a fix with `--since` and the previous head SHA. No account or CI input is required to inspect paths.
+
 Select **Compare both runs** on the [Open Source page](https://changeplane-oss.vercel.app/), then run `node examples/verify-retry.mjs` in your checkout to evaluate the same synthetic records locally. A reply alone cannot verify the number of saved orders. The page displays saved results and takes no input. Human acceptance and merge remain separate.
 
 For your own data, use the local CLI below. Review column names and independent totals. Use only sanitized task labels, role names, repository aliases, criterion text and opaque identifiers. Remove customer text and credentials at source.
