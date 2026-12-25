@@ -6,13 +6,14 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#083e41">
-  <meta name="description" content="Verify what a code change did, from a pull request to the final result. Compare retries, webhook delivery and account sync locally with Node.js.">
+  <meta name="description" content="Check a pull request offline with Git and Node.js. Find suggested tests for your branch and replay a retry that saved two orders even though CI passed.">
   <link rel="canonical" href="https://changeplane-oss.vercel.app/">
   <meta property="og:url" content="https://changeplane-oss.vercel.app/">
-  <meta property="og:title" content="ChangePlane Open Source · Keep GitHub. Let agents ship.">
+  <meta property="og:title" content="What did CI miss? Check a pull request locally with ChangePlane">
   <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
   <meta property="og:description" content="One checkout. Four attempts. One reply. See what CI missed, then verify the saved orders on your machine.">
-  <title>ChangePlane Open Source · Independent verification for software changes</title>
+  <title>Check pull requests locally without GitHub Actions · ChangePlane</title>
   <style>
     * { box-sizing:border-box }
     :root { --ink:#102f2e; --paper:#fbfaf5; --mint:#b5f0d3; --edge:#d7dfd8; --mono:ui-monospace,"SFMono-Regular",Consolas,monospace }
@@ -76,16 +77,26 @@
     .source { margin-top:.95rem; font-size:.92rem; color:#265c51 }
     footer { flex-wrap:wrap; padding:1.3rem 0 1.8rem; border-top:1px solid #cdd7d1; font-size:.88rem; color:#415d57 }
     footer nav { display:flex; gap:1.4rem; flex-wrap:wrap }
+    .paths { display:grid; grid-template-columns:1.22fr 1fr; gap:8%; padding:2.25rem 0; border-top:1px solid #cdd7d1 }
+    .paths>* { min-width:0 }
+    .paths h2 { font-size:clamp(1.55rem,2.1vw,1.95rem) }
+    .paths nav a,.more { color:#116657; display:flex; align-items:center; min-height:48px; font-weight:580 }
+    .paths nav a { border-bottom:1px solid #cdd7d1; text-decoration:none; padding:.55rem 0; justify-content:space-between; gap:.4rem }
+    .paths nav a::after { content:'→' }
+    .paths nav a:hover { text-decoration:underline }
+    .command { background:#e3eee8; display:block; padding:.9rem; margin:.9rem 0; border-radius:5px; user-select:all; font:500 .87rem/1.65 var(--mono); overflow-wrap:anywhere }
+    .paths code { overflow-wrap:anywhere }
     @media (max-width:950px) {
       .hero { grid-template-columns:1fr 1.06fr; gap:4% }
-      .start { grid-template-columns:1fr; gap:1.5rem }
+      .start,.paths { grid-template-columns:1fr; gap:1.5rem }
       .copy { padding:0 }
       h1 { font-size:5.25vw }
     }
     @media (max-width:760px) {
       .wrap { width:min(90vw,33rem) }
       .mast { padding:.7rem 0 }
-      .nav a:first-child,.tag { display:none }
+      .tag { display:none }
+      .nav { gap:.75rem; font-size:.86rem }
       .identity { font-size:1.18rem; gap:.5rem }
       .identity svg { width:1.75rem; height:1.75rem }
       .hero { grid-template-columns:1fr; gap:1.5rem; padding:2rem 0 2.4rem }
@@ -130,7 +141,7 @@
     <main class="wrap hero">
       <div class="copy">
         <h1>Keep GitHub. <span>Let agents ship.</span></h1>
-        <p class="intro">Check what a change actually did, whoever wrote it. Start with the orders saved after a retry.</p>
+        <p class="intro">Check a pull request locally. See how a retry saved two orders even though CI passed.</p>
         <a class="jump" href="#start">Run locally <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
       </div>
       <section class="paper" aria-labelledby="retry">
@@ -172,7 +183,7 @@
               <p>The service owner supplies the missing records and checks again.</p>
             </div>
           </div>
-          <p class="limit">All three snapshots share the same CI result. A reply alone cannot verify delivery. <a href="#start">Reproduce locally</a></p>
+          <p class="limit">All three snapshots share the same CI result. A reply alone cannot verify delivery. <a href="#start">Reproduce locally</a> · <a href="/guides/duplicate-orders/#duplicate">Link to the duplicate order</a></p>
         </details>
       </section>
     </main>
@@ -181,7 +192,7 @@
     <div>
       <span class="label">Open source &nbsp; / &nbsp; Apache-2.0</span>
       <h2 id="local">Run the same check.</h2>
-      <p class="explain">Use Git and Node.js 22.18+ or 24. The example runs offline after cloning. Check your own branch, then repeat on the next PR. No account, package install or Actions run required.</p>
+      <p class="explain">Use Git and Node.js 22.18+ or 24. The example runs offline after cloning. No account, package install or Actions run required. Exit 0 means the example finished. Read each outcome separately.</p>
     </div>
     <div>
       <div class="terminal">
@@ -190,8 +201,25 @@
 cd changeplane-oss
 node examples/verify-retry.mjs</code></pre>
       </div>
-      <p class="source"><a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/examples/verify-retry.mjs">Inspect the example</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#check-your-own-branch">Check your own branch offline</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#come-back-for-the-next-pr">Check the next PR</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#more-examples">Webhooks, callbacks and sync</a></p>
+      <p class="source"><a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/examples/verify-retry.mjs">Inspect the example</a> &nbsp;·&nbsp; <a href="https://github.com/LeChiffreVol2/changeplane-oss#come-back-for-the-next-pr">Check the next PR</a></p>
     </div>
+  </section>
+  <section class="wrap paths" aria-labelledby="guides">
+    <div>
+      <span class="label">Your project</span>
+      <h2 id="guides">Check your own branch.</h2>
+      <p class="explain">Use the checkout above. Replace the path with a separate project on a topic branch. If its trusted default is trunk, add <code>--default-ref refs/heads/trunk</code>.</p>
+      <code class="command">node bin/changeplane.js check-local "../my-project" --format text</code>
+      <p class="explain">Without CI expect exit 1. Inspect committed paths and suggested tests. Run trusted tests separately.</p>
+      <a class="more" href="/guides/local-pr/">Review a fix and the next PR →</a>
+    </div>
+    <nav aria-label="Offline guides">
+      <span class="label">Reproduce a finding</span>
+      <a href="/guides/duplicate-orders/">Duplicate orders after a retry</a>
+      <a href="/guides/webhook-retries/">Webhook delivery IDs that change</a>
+      <a href="/guides/callback-deadline/">A worker that finishes late</a>
+      <a href="/guides/account-sync/">Duplicate messages after sync</a>
+    </nav>
   </section>
   <footer class="wrap">
     <span>People accept delivery. GitHub controls merging.</span>

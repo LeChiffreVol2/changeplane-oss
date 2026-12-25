@@ -1,6 +1,6 @@
 # Check one issue from local exports
 
-**[Check your own branch offline](local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. Recheck a fix with `--since` and the previous head SHA. No account or CI input is required to inspect paths.
+**[Check your own branch offline](local-pr.md)** from a separate trusted checkout. If your trusted default is trunk, add `--default-ref refs/heads/trunk` every time. For a one-off check use `node bin/changeplane.js check-local "../my-project" --format text`. Without CI expect exit 1. To compare fixes, add `--remember` from the first review on macOS or Linux. Repeat on a new branch with fresh evidence.
 
 Select **Compare both runs** on the [Open Source page](https://changeplane-oss.vercel.app/), then run `node examples/verify-retry.mjs` in your checkout to evaluate the same synthetic records locally. A reply alone cannot verify the number of saved orders. The page displays saved results and takes no input. Human acceptance and merge remain separate.
 
@@ -65,6 +65,8 @@ The private output uses a digest directory. A partial stage is never selected. I
 
 To stop, close the panel or omit the import command. Remove only the generated digest directories you own and interrupted .pending- directories after checking no writer is running. Retire keys according to local retention policy. Keep original exports separate. Existing outcome, monitor and MCP configurations need no migration.
 ## Start with the outcome
+
+To isolate a webhook retry, run `node bin/changeplane.js import-evidence --example webhook --format text`. Check for `DELIVERY_ID_CHANGED`, then compare the corrected sample and the missing-records case. Substitute `callback` or `sync` for the other focused exercises. Each uses synthetic CI for the same revision. The [example directory](README.md#reproduce-a-failure-offline) links to public reproductions.
 
 Run `node bin/changeplane.js import-evidence --example --format text` in a trusted checkout. The command runs seven synthetic cases in memory and exits zero when the exercise runs successfully. For an individual decision use the source commands above. Check `import-evidence --help` first on older releases.
 

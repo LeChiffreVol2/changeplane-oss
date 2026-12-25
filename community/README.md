@@ -1,6 +1,6 @@
 # ChangePlane public runtime
 
-**[Check your own branch offline](../docs/local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. For another PR, switch branches and repeat without `--since`. To compare fixes locally, opt into `--remember` from the first check. No account or CI input is required to inspect paths.
+**[Check your own branch offline](../docs/local-pr.md)** from a separate trusted checkout. If your trusted default is trunk, add `--default-ref refs/heads/trunk` every time. For a one-off check use `node bin/changeplane.js check-local "../my-project" --format text`. Without CI expect exit 1. To compare fixes, add `--remember` from the first review on macOS or Linux. Repeat on a new branch with fresh evidence.
 
 Check what a change actually did with `node bin/changeplane.js import-evidence --example --format text`. Then follow one issue from accepted criteria to PRs and destination evidence. Start with the [consumer skill](../skills/changeplane/SKILL.md) and [repository lifecycle guide](../docs/repository-lifecycle.md). The CLI, public Action and MCP servers use Node built-ins; they share the deterministic evaluator with the managed runtime.
 

@@ -6,6 +6,24 @@ import { assess } from '../community/core.js';
 import { sourceExample } from '../community/evidence-samples.js';
 import { collectEvidence, displayEvidence } from '../community/evidence.js';
 
+const args = process.argv.slice(2);
+const usage = 'node examples/verify-retry.mjs [--case duplicate|fixed|ack] [--json]';
+const variants = ['duplicate', 'fixed', 'ack'];
+if (args.length === 1 && args[0] === '--help') {
+  console.log(usage);
+  process.exit(0);
+}
+let selected, json = false;
+while (args.length) {
+  const arg = args.shift();
+  if (arg === '--json' && !json) json = true;
+  else if (arg === '--case' && !selected && variants.includes(args[0])) selected = args.shift();
+  else {
+    console.error(usage);
+    process.exit(2);
+  }
+}
+
 const snapshot = JSON.parse(readFileSync(new URL('./community/satisfied.json', import.meta.url), 'utf8'));
 const next = {
   INVESTIGATE: 'The service owner checks for duplicate orders before acceptance.',
@@ -13,7 +31,7 @@ const next = {
   INCOMPLETE: 'The service owner supplies the missing records and checks again.'
 };
 const runs = [];
-for (const variant of ['duplicate', 'fixed', 'ack']) {
+for (const variant of selected ? [selected] : variants) {
   const input = await sourceExample('P', variant, 71);
   const { headSha } = input.contract.delivery.tasks[0];
   const pr = structuredClone(snapshot);
@@ -36,7 +54,7 @@ for (const variant of ['duplicate', 'fixed', 'ack']) {
     outcome: result.decision, next: next[result.decision] ?? 'Stop and inspect the evidence.'
   });
 }
-if (process.argv.includes('--json')) {
+if (json) {
   console.log(JSON.stringify(runs, null, 2));
 } else {
   console.log('ChangePlane  /  Synthetic retry  /  One request should save one order');

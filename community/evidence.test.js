@@ -1218,3 +1218,54 @@ test('a losing writer cleaning its stage cannot strand the winner between public
     assert.equal(triggered,true);
   }
 });
+
+test('focused examples isolate one fault under the same synthetic CI, a correction and missing evidence',()=>{
+  for (const [focus,signal] of [['webhook','DELIVERY_ID_CHANGED'],['callback','COMPLETION_DELAY_EXCEEDED'],['sync','RESULT_LIMIT_EXCEEDED']]) {
+    const run=format=>spawnSync(process.execPath,['bin/changeplane.js','import-evidence','--example',focus,'--format',format],
+      {encoding:'utf8',env:{},timeout:10000});
+    const json=run('json'), text=run('text');
+    assert.equal(json.status,0,json.stderr);
+    assert.equal(text.status,0,text.stderr);
+    const {items}=JSON.parse(json.stdout);
+    assert.deepEqual(items.map(r=>r.decision),['INVESTIGATE','NO_SIGNAL_OBSERVED','INCOMPLETE']);
+    assert.deepEqual(items[0].signals,[signal]);
+    assert.ok(items[2].gaps.length>0);
+    assert.equal(new Set(items.map(r=>r.ci.heads[0])).size,1);
+    for(const row of items) {
+      assert.ok(row.ci.synthetic && !row.ci.live && row.ci.pullRequests===1);
+      assert.equal(row.ci.conclusion,'success');
+      if(focus==='webhook') {
+        assert.deepEqual(row.sender,{events:21,totalAttempts:63,attemptsPerEvent:3,retriesPerEvent:2});
+        assert.ok(text.stdout.includes('3 attempts including 2 retries'));
+      } else assert.ok(!Object.hasOwn(row,'sender'));
+      assert.match(row.ci.heads[0],/^[a-f0-9]{40}$/);
+      assert.ok(text.stdout.includes(row.decision));
+    }
+    assert.ok(text.stdout.includes(signal) && text.stdout.includes('Synthetic CI'));
+  }
+});
+
+test('focused examples reject extra input and preserve runtime trust requirements',()=>{
+  for (const [params,env] of [[['webhook','--export','private-marker'],{}],[['toString'],{}],
+    [['callback','sync'],{}],[['webhook'],{CHANGEPLANE_RUNTIME_TRUST_FILE:'private-marker'}]]) {
+    const call=spawnSync(process.execPath,['bin/changeplane.js','import-evidence','--example',...params],{encoding:'utf8',env,timeout:10000});
+    assert.equal(call.status,2);
+    assert.doesNotMatch(call.stderr+call.stdout,/private-marker|synthetic-examples/);
+  }
+});
+
+test('retry permalinks reproduce the same individual cases and reject ambiguous selectors',()=>{
+  const run=(...args)=>spawnSync(process.execPath,['examples/verify-retry.mjs',...args],{encoding:'utf8',env:{},timeout:10000});
+  const all=JSON.parse(run('--json').stdout);
+  assert.deepEqual(all.map(r=>r.orders),[2,1,null]);
+  for(const row of all) {
+    assert.deepEqual(JSON.parse(run('--case',row.variant,'--json').stdout),[row]);
+    assert.equal(run('--case',row.variant).stdout.split('CI success').length,2);
+  }
+  for(const args of [['--case'],['--case','private-marker'],['--case','ack','--case','fixed'],['--json','--json'],['--other']]) {
+    const result=run(...args);
+    assert.equal(result.status,2);
+    assert.equal(result.stdout,'');
+    assert.doesNotMatch(result.stderr,/private-marker/);
+  }
+});

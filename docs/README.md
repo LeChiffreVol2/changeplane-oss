@@ -1,6 +1,21 @@
 # ChangePlane documentation
 
-**[Check your own branch offline](local-pr.md)** with `node bin/changeplane.js check-local "../my-project" --format text` from the trusted checkout. For another PR, switch branches and repeat without `--since`. To compare fixes locally, opt into `--remember` from the first check. No account or CI input is required to inspect paths.
+**[Check your own branch offline](local-pr.md)** from a separate trusted checkout. If your trusted default is trunk, add `--default-ref refs/heads/trunk` every time. For a one-off check use `node bin/changeplane.js check-local "../my-project" --format text`. Without CI expect exit 1. To compare fixes, add `--remember` from the first review on macOS or Linux. Repeat on a new branch with fresh evidence.
+
+## Reproduce a failure offline
+
+From the [public checkout](https://github.com/LeChiffreVol2/changeplane-oss#try-it-in-one-minute), use Git and Node.js 22.18+ or 24. No account or install needed. The examples exit 0 when the exercise runs. Read the finding separately from the synthetic CI result.
+
+| Example to open or share | Command | First finding |
+| --- | --- | --- |
+| [Duplicate orders](https://changeplane-oss.vercel.app/guides/duplicate-orders/#duplicate) | `node examples/verify-retry.mjs --case duplicate` | Two orders for one request |
+| [Webhook retries](https://changeplane-oss.vercel.app/guides/webhook-retries/) | `node bin/changeplane.js import-evidence --example webhook --format text` | `DELIVERY_ID_CHANGED` |
+| [Callback deadline](https://changeplane-oss.vercel.app/guides/callback-deadline/) | `node bin/changeplane.js import-evidence --example callback --format text` | `COMPLETION_DELAY_EXCEEDED` |
+| [Account sync](https://changeplane-oss.vercel.app/guides/account-sync/) | `node bin/changeplane.js import-evidence --example sync --format text` | `RESULT_LIMIT_EXCEEDED` |
+
+For real checks, [map independent records](source-evidence.md#start-with-the-outcome) and [verify CI for the same commit](local-pr.md). Share only a public example link and command. Keep private evidence local.
+
+## Developer guides
 
 Start with your existing coding agent and obtain one useful PR assessment. You review policy and permissions; the agent consumes findings through CLI or MCP. Add coordination when several people or agents work in the same repository.
 

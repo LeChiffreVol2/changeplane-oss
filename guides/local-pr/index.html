@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#083e41">
+  <link rel="canonical" href="https://changeplane-oss.vercel.app/guides/local-pr/">
+  <meta name="description" content="Inspect Git changes on a feature branch before merging. Find suggested tests for a fix and review the next PR offline with Node.js.">
+  <meta property="og:title" content="Review a pull request locally without GitHub Actions · ChangePlane">
+  <meta property="og:type" content="article">
+  <meta property="og:description" content="Inspect Git changes on a feature branch before merging. Find suggested tests for a fix and review the next PR offline with Node.js.">
+  <meta property="og:url" content="https://changeplane-oss.vercel.app/guides/local-pr/">
+  <meta name="twitter:card" content="summary">
+  <title>Review a pull request locally without GitHub Actions · ChangePlane</title>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; color:#102f2e; background:#f6f5ef; font:1rem/1.56 system-ui,sans-serif; overflow-wrap:anywhere }
+    a { color:inherit; text-underline-offset:4px }
+    a:hover { text-decoration-thickness:2px }
+    :focus-visible { outline:3px solid #ed9b46; outline-offset:4px }
+    header { background:#06383d; color:#fbfaf5; padding-bottom:5rem }
+    .wrap { width:min(90%,52rem); margin:auto }
+    nav,footer,.row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.45rem 1rem }
+    nav { padding:.65rem 0; border-bottom:1px solid #ffffff40 }
+    nav a,footer a { display:inline-flex; min-height:44px; align-items:center }
+    nav a:first-child { text-decoration:none; font-size:1.18rem; font-weight:680; letter-spacing:-.04em }
+    .mark { border:1px solid #7aafaa; color:#b5f0d3; padding:0 .32rem; margin-right:.5rem; line-height:1.3 }
+    h1,h2,p,pre { margin:0 }
+    h1 { margin:.6rem 0 .9rem; max-width:20ch; letter-spacing:-.045em; font-size:clamp(2rem,5vw,3.5rem); line-height:1.08 }
+    h2 { margin-top:2rem; font-size:1.5rem; letter-spacing:-.03em }
+    header p { font-size:1.08rem; max-width:64ch; color:#ebf3ec }
+    .eyebrow,.row code { color:#116657; font:650 .78rem/1.5 ui-monospace,monospace; letter-spacing:.04em; text-transform:uppercase }
+    header .eyebrow { padding-top:2.4rem; color:#b5f0d3 }
+    article { position:relative; margin-top:-3rem; padding:clamp(1.15rem,4vw,2rem); border-radius:8px; background:#fbfaf5; box-shadow:0 5px 22px #06383d12 }
+    article h2 { margin:0 0 .65rem; font-size:1.22rem }
+    .row { border-top:1px solid #cdd7d1; padding-top:1rem; margin-top:1rem; scroll-margin-top:1.25rem }
+    .row:target { border-color:#116657 }
+    .row code { font-size:.75rem }
+    .row:first-of-type code { color:#8e3d20 }
+    main p { color:#425955; margin-top:.4rem }
+    .links { display:flex; flex-wrap:wrap; gap:.5rem 1.4rem; color:#116657; margin:1rem 0 }
+    pre { background:#113333; color:#f7fbf6; border-radius:7px; white-space:pre-wrap; padding:1.2rem; user-select:all; font:normal .9rem/1.85 ui-monospace,monospace; margin:1rem 0 }
+    code { font-family:ui-monospace,monospace }
+    footer { margin-top:2rem; border-top:1px solid #cdd7d1; font-size:.92rem; padding:1rem 0 }
+  </style>
+</head>
+<body>
+  <header><div class="wrap">
+    <nav aria-label="Main"><a href="/"><span aria-hidden="true" class="mark">✓</span> ChangePlane</a><a href="https://github.com/LeChiffreVol2/changeplane-oss">GitHub ↗</a></nav>
+    <p class="eyebrow">Open source &nbsp; / &nbsp; Local review</p>
+    <h1>What changed on my branch?</h1>
+    <p>Inspect committed changes before opening a PR. Start with your own branch, then use the same checkout for the next review.</p>
+  </div></header>
+  <main class="wrap">
+    <article aria-labelledby="reading">
+      <h2 id="reading">How to read a local review</h2>
+      <div class="row" id="first"><strong>No CI export</strong><code>REVIEW_REQUIRED</code></div><p>Check Head, Trusted base and changed paths. Run trusted tests separately. ChangePlane suggests tests but does not run them.</p>
+      <div class="row" id="fix"><strong>A fix on the same branch</strong><code>COMPARED</code></div><p>Repeat with --remember. Look for “Compared with the last local check” in the text output. The full diff is still reviewed. Only the last base and head IDs per checkout and branch are saved in ~/.changeplane-reviews.</p>
+      <div class="row" id="next"><strong>A new PR on another branch</strong><code>FIRST_ON_BRANCH</code></div><p>With --remember, look for “First check on this branch”. Omit --since and replace any old CI export. Reusing a branch name? Omit both comparison flags.</p>
+    </article>
+    <h2>Run it locally</h2>
+    <p>Use Git and Node.js 22.18+ or 24. Clone into a new folder. If you already have the current checkout, run just the last line there. No account, npm install or Actions run required.</p>
+    <p>This command opts into local comparison history on macOS or Linux. Omit --remember for a one-off check or on other platforms. Replace ../my-project with a separate Git project on a topic branch. Check the cached origin/HEAD or main default. If your trusted default is trunk, add --default-ref refs/heads/trunk on every run.</p>
+    <pre><code>git clone --depth 1 https://github.com/LeChiffreVol2/changeplane-oss.git
+cd changeplane-oss
+node bin/changeplane.js check-local "../my-project" --remember --format text</code></pre>
+    <p>Expect exit 1 without CI. Exit 2 means no decision was possible. Check your default ref, committed changes and local history before retrying.</p>
+    <h2>What does a local review prove?</h2>
+    <p>It shows the committed diff against the common ancestor and checks supplied evidence against the cached default policy. It cannot verify live GitHub state or show what reached an external system. For a real decision supply independent checks for this exact commit.</p>
+    <div class="links"><a href="https://github.com/LeChiffreVol2/changeplane-oss/blob/main/docs/local-pr.md#one-command-for-the-next-pr">Compare a fix with --remember</a><a href="/guides/duplicate-orders/">See what CI can miss</a></div>
+    <h2>Share the example</h2>
+    <p>Copy <a href="https://changeplane-oss.vercel.app/guides/local-pr/">this public guide link</a> and the command above. For an exact replay include the public ChangePlane revision from <code>git rev-parse HEAD</code> in the verified OSS checkout. Keep private paths, reports and commit IDs out of public posts.</p>
+    <footer><span>People accept delivery. GitHub controls merging.</span><a href="/">All examples</a></footer>
+  </main>
+</body>
+</html>

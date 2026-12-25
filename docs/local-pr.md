@@ -4,7 +4,7 @@ Start in a verified ChangePlane folder with Git and Node.js 22.18+ or 24. Keep t
 
 ## One command for the next PR
 
-Check out each topic branch in your project. Keep the verified ChangePlane folder. On macOS or Linux, you can opt in to a local comparison from the first review. In the ChangePlane folder, replace the project path and repeat this command on every visit.
+Check out each topic branch in your project. Keep the verified ChangePlane folder. On macOS or Linux, you can opt in to a local comparison from the first review. In the ChangePlane folder, replace the project path and repeat this command on every visit. If your trusted default is trunk, add `--default-ref refs/heads/trunk` from the first run.
 
 ```sh
 node bin/changeplane.js check-local "../my-project" --remember --format text
